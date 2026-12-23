@@ -29,7 +29,7 @@ DONE, BAD_INPUT, MISSING_TOOL, NETWORK, PARTIAL, MISSING_EVIDENCE = 0, 2, 3, 4, 
 STAGES = [
     store.Stage("metadata", ingest.metadata),
     store.Stage("voice", speech.voice, uses=("speech_model", "subtitles", "range"), needs=("metadata",)),
-    store.Stage("speech", speech.speech, uses=("languages",), needs=("voice",)),
+    store.Stage("speech", speech.speech, uses=("languages",), needs=("voice",), version=2),
     store.Stage("scan", scan.scan, uses=("range",), needs=("metadata",)),
     store.Stage("text", ocr.read, uses=("ocr",), needs=("scan",)),
     store.Stage("code", codefiles.build, needs=("text",)),
@@ -153,7 +153,11 @@ def process(home, manifest, video, deadline):
             raise Stop(BAD_INPUT, "The original video is no longer there. Run the command again with its new location.",
                        id=manifest["id"])
     try:
-        finished, reused = store.run_stages(home, manifest, STAGES, deadline, video)
+        with store.Lock(home / manifest["id"]):
+            finished, reused = store.run_stages(home, manifest, STAGES, deadline, video)
+    except store.Busy as e:
+        code, data = partial(manifest["id"], str(e))
+        return code, {**data, "status": "busy"}
     except ValueError as e:
         raise Stop(BAD_INPUT, str(e), id=manifest["id"]) from None
     if not finished:

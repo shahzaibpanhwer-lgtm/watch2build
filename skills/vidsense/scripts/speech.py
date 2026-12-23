@@ -119,10 +119,16 @@ class Whisper:
         return dict(self.model.detect_language(audio)[2])
 
     def transcribe(self, audio, language):
-        found, _ = self.model.transcribe(audio, language=language, task="transcribe", beam_size=1,
+        mixed = language in EXAMPLE     # these need a wider search for English terms, and word times to split long pieces
+        found, _ = self.model.transcribe(audio, language=language, task="transcribe", beam_size=5 if mixed else 1,
+                                         initial_prompt=EXAMPLE.get(language), word_timestamps=mixed,
                                          temperature=[0.0, 0.4], condition_on_previous_text=False)
-        return [{"start": s.start, "end": s.end, "text": s.text.strip(), "avg_logprob": s.avg_logprob,
-                 "no_speech_prob": s.no_speech_prob, "compression_ratio": s.compression_ratio} for s in found]
+        out = []
+        for s in found:
+            pieces = split_long([(w.start, w.end, w.word) for w in s.words or []]) or [(s.start, s.end, s.text)]
+            out += [{"start": a, "end": b, "text": text.strip(), "avg_logprob": s.avg_logprob, "no_speech_prob": s.no_speech_prob,
+                     "compression_ratio": s.compression_ratio} for a, b, text in pieces]
+        return out
 
 
 def load_engine(home, name):
@@ -130,6 +136,39 @@ def load_engine(home, name):
 
 
 # --- decisions ---
+
+# An example of mixed speech. With it, the model writes English terms in English letters (npm install, server.js)
+# instead of guessing at them in Urdu or Hindi letters.
+EXAMPLE = {
+    "ur": "اس ویڈیو میں ہم React component بنائیں گے، GitHub repository کھولیں گے اور config.py میں timeout 500 لکھیں گے۔",
+    "hi": "इस वीडियो में हम React component बनाएंगे, GitHub repository खोलेंगे और config.py में timeout 500 लिखेंगे।"}
+
+
+def split_long(words, longest=8):
+    """Cut (start, end, word) lists at sentence ends, commas and pauses, so that times stay exact enough to quote."""
+    if not words:
+        return []
+    pieces, now = [], []
+    for i, w in enumerate(words):
+        now.append(w)
+        length, last = w[1] - now[0][0], i + 1 == len(words)
+        pause = 0 if last else words[i + 1][0] - w[1]
+        mark = w[2].strip()[-1:]
+        if last or length >= 1.5 and mark in ".?!۔؟।" or length >= 3 and (mark in ",،;" or pause >= 0.5) or length >= longest and (
+                pause >= 0.15 or length >= 1.5 * longest):
+            pieces.append((now[0][0], w[1], "".join(x[2] for x in now)))
+            now = []
+    return pieces
+
+
+def echoes(text, language):
+    """True when a segment repeats the example, which would be invented speech."""
+    def words(t):
+        return re.findall(r"[\w.]+", t.lower())
+    example, said = words(EXAMPLE.get(language, "")), words(text)
+    runs = {tuple(example[i:i + 5]) for i in range(len(example) - 4)}
+    return any(tuple(said[i:i + 5]) in runs for i in range(len(said) - 4))
+
 
 def windows(regions):
     """Join nearby voices into pieces of up to MAX_WINDOW seconds, split at pauses.
@@ -279,7 +318,7 @@ def speech(ctx, progress):
                                               sharp=model == "turbo")
             history[lang] = round(history.get(lang, 0) + end - start, 2)
             for seg in engine.transcribe(audio, lang):
-                if not seg["text"]:
+                if not seg["text"] or echoes(seg["text"], lang):
                     continue
                 rows.append({
                     "id": f"s{len(rows) + 1:03d}", "start": round(start + seg["start"], 2),

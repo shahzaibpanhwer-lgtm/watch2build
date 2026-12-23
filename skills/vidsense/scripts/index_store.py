@@ -133,6 +133,47 @@ def delete(home, id_=None):
     return [p.name for p in targets]
 
 
+class Busy(StoreError):
+    pass
+
+
+class Lock:
+    """Keeps two commands from working on one index at the same time, which would mix their results."""
+    OLD = 180       # seconds without a sign of life, for computers where the other process cannot be checked
+
+    def __init__(self, folder):
+        self.file = folder / "busy.lock"
+
+    def alive(self):
+        try:
+            pid, age = int(self.file.read_text() or 0), time.time() - self.file.stat().st_mtime
+        except (OSError, ValueError):
+            return self.file.exists() and time.time() - self.file.stat().st_mtime < 5     # just being written
+        if os.name == "posix" and pid:
+            try:
+                os.kill(pid, 0)         # signal 0 only asks whether the process exists
+            except ProcessLookupError:
+                return False
+            except PermissionError:
+                pass
+        return age < self.OLD
+
+    def __enter__(self):
+        for _ in range(2):
+            try:
+                with open(self.file, "x") as f:
+                    f.write(str(os.getpid()))
+                return self
+            except FileExistsError:
+                if self.alive():
+                    raise Busy("Another command is still working on this video. Wait for it, then run resume.") from None
+                self.file.unlink(missing_ok=True)
+        raise Busy("Another command is still working on this video. Wait for it, then run resume.")
+
+    def __exit__(self, *_):
+        self.file.unlink(missing_ok=True)
+
+
 def stage_key(stage, settings, keys):
     parts = [stage.name, stage.version, {k: settings.get(k) for k in stage.uses}, [keys[n] for n in stage.needs]]
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:12]
@@ -168,6 +209,8 @@ def run_stages(home, manifest, stages, deadline, video=None):
             if state == "done":
                 record["status"] = "done"
             save(home, manifest)
+            if (lock := ctx["dir"] / "busy.lock").exists():
+                os.utime(lock)
             last = record["status"] == "done" and s.name == todo[-1]
             if time.monotonic() > deadline and not last:
                 return False, [x.name for x in stages if x.name not in todo]

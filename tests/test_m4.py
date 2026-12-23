@@ -1,6 +1,7 @@
 """M4 tests: screen reading, code tracking, honest labels, term hints. The screens in tests/data were rendered from
 known text (an editor look-alike, slides, a browser, a terminal), so every expected answer is exact."""
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -204,6 +205,24 @@ class Screens(Home):
         self.assertEqual(code, 0)
         self.assertEqual(([self.rows(out, n) for n in ("ocr.jsonl", "frames.jsonl")], self.files(out)), want)
         self.assertFalse((self.home / out["id"] / "lines.npz").exists())
+
+    def test_two_commands_never_work_on_one_index(self):
+        out = self.go([("v00", 3)])
+        manifest, lock = self.home / out["id"] / "manifest.json", self.home / out["id"] / "busy.lock"
+        self.assertFalse(lock.exists())
+        before = manifest.read_text()
+        lock.write_text(str(os.getpid()))
+        got, busy = vidsense.execute(["resume", out["id"]])
+        self.assertEqual((got, busy["status"]), (5, "busy"))
+        self.assertTrue(lock.exists())
+        gone = subprocess.Popen([sys.executable, "-c", ""])
+        gone.wait()
+        lock.write_text(str(gone.pid))      # a command that was killed does not block for long
+        if os.name != "posix":
+            os.utime(lock, (0, 0))
+        self.assertEqual(vidsense.execute(["resume", out["id"]])[0], 0)
+        self.assertFalse(lock.exists())
+        self.assertEqual(json.loads(manifest.read_text())["code"], json.loads(before)["code"])
 
     def test_without_tesseract_nothing_is_claimed(self):
         with mock.patch.object(ocr, "installed", lambda: False):

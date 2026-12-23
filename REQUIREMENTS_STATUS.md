@@ -37,9 +37,18 @@ Whole run of 7 joined clips per language, with the right language in effect:
 
 | Model | Urdu words wrong | Hindi words wrong | Time per second of video | Peak memory | Download |
 |---|---|---|---|---|---|
-| `small` (default) | 33% | 47% | 0.5 to 0.6 s | 1.0 GB | 486 MB |
-| `turbo` (optional) | 22% | 22% | 1.3 to 1.5 s | 2.7 GB | 1.6 GB |
+| `small` (default) | 36% | 42% | 0.6 to 0.8 s | 1.1 GB | 486 MB |
+| `turbo` (optional) | 22% | 23% | 1.1 to 1.3 s | 2.7 GB | 1.6 GB |
 
+One real recording from the owner (33 s, Urdu with English technical words, one speaker, a script written for this test):
+
+| Technical words | `small` | `turbo` |
+|---|---|---|
+| `npm install` | wrong (`npmstrol`) | right |
+| `express`, `server.js`, port 3000, port already in use, localhost 3000 | right | right |
+
+- Both models misheard the greeting and one short word near the end. Neither was flagged, so flags alone do not catch every mistake.
+- For Urdu and Hindi, the model gets one example sentence that mixes scripts, so English terms come out in English letters. Text that repeats the example is dropped.
 - English with `small`: about 5% wrong. `medium` was tested too and dropped: similar speed to `turbo`, worse results.
 - `small` labelled all 7 Urdu clips as Hindi. `turbo` got all 5 Urdu clips that were measured right.
 - These are small samples of people reading aloud, not mixed-language tutorials.
@@ -78,8 +87,8 @@ Whole run of 7 joined clips per language, with the right language in effect:
 |---|---|
 | T1 silent | pass: 0 segments |
 | T2 music | pass on generated music and noise; real recorded music and singing not tested |
-| T6 Urdu + English | partial: passes when the language changes at a pause; mixing inside a sentence needs a real clip |
-| T7 Hindi + English | partial: same as T6 |
+| T6 Urdu + English | pass with `turbo` on one real recording of 33 s; `small` gets `npm install` wrong. One speaker only |
+| T7 Hindi + English | partial: passes when the language changes at a pause; mixing inside a sentence needs a real clip |
 | T3 slides, one word different | pass: 8 of 8 |
 | T4 small font (14 px at 1080p), dark and light | pass on generated screens |
 | T5 file scrolled and edited | pass: 2 files kept apart, 1 edit found at the right moment, unseen lines 26-30 stay marked |
@@ -106,7 +115,7 @@ Whole run of 7 joined clips per language, with the right language in effect:
 | FR-04 | partial | Question and time range work. Modes come in M5 |
 | FR-05 | done | Order tested. Captions were tested on a local page, not a real video site |
 | FR-06 | done | Tracks in another language, translated tracks and tracks where the spoken language is unknown are not used, and a note says so |
-| FR-07 | partial | Per window of up to 25 s, split at pauses. One of Hindi or Urdu is kept per video. Real mixed speech not tested |
+| FR-07 | partial | Per window of up to 25 s, split at pauses. One of Hindi or Urdu is kept per video. English words inside Urdu sentences work on one real recording; Hindi not tested |
 | FR-08 | partial | Never translated. Answer language comes in M5 |
 | FR-09 | done | Silero voice detection first; without it, only total silence is recognised |
 | FR-10 | partial | Confidence and flags stored. The rule that flagged text cannot support a claim alone comes in M5 |
@@ -135,7 +144,7 @@ Whole run of 7 joined clips per language, with the right language in effect:
 | FR-33 | not started |  |
 | FR-34 | done | `list`, `delete <id>`, `delete --all` |
 | NFR-01 | done | About 50 s for a 10-minute 1080p H.264 film. Real footage, 4K and other codecs not measured |
-| NFR-02 | partial | `small` meets it (0.5 to 0.6). `turbo` does not (1.3 to 1.5), so it is optional |
+| NFR-02 | partial | `small` meets it (0.6 to 0.8). `turbo` does not (1.1 to 1.3), so it is optional |
 | NFR-03 | not started |  |
 | NFR-04 | done | 0.6 GB viewing, 1.0 GB `small`, 2.7 GB `turbo` |
 | NFR-05 | partial | Resume tested step by step; a 1-hour generated video tested, 2 hours not yet |
@@ -145,7 +154,7 @@ Whole run of 7 joined clips per language, with the right language in effect:
 | SEC-04 | done | yt-dlp config files and browser cookies are off. A supplied cookie file is copied, never changed |
 | SEC-05 | not started |  |
 | SEC-06 | done | Packages pinned; models pinned by revision and SHA-256. Nothing is installed or downloaded without its own command. SKILL.md must tell Claude to ask first (M5) |
-| PRV-01 | partial | Speech is processed locally; OCR and viewing not built yet |
+| PRV-01 | done | Speech, viewing and screen reading all run locally |
 | PRV-02 | not started |  |
 | PRV-03 | not started |  |
 | PRV-04 | done | Kept 24 hours by owner decision, `--keep-video` keeps longer. A user's file is never deleted |

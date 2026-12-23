@@ -99,6 +99,21 @@ class Flags(unittest.TestCase):
         self.assertEqual(pick({"hi": .9, "ur": .05, "en": .05}, ["ur", "en"], {})[0], "ur")
         self.assertEqual(pick({"en": .9, "hi": .1}, None, {"hi": 9.0}), ("en", 0.9, None))
 
+    def test_long_pieces_are_split_for_exact_times(self):
+        words = [(i * 0.5, i * 0.5 + 0.4, f" w{i}" + ("،" if i in (3, 9) else "۔" if i == 15 else "")) for i in range(60)]
+        got = speech.split_long(words)
+        self.assertEqual("".join(p[2] for p in got), "".join(w[2] for w in words))      # nothing is lost
+        self.assertEqual([p[1] for p in got[:2]], [4.9, 7.9])       # the comma at 2 s comes too early
+        self.assertTrue(all(b - a <= 12.5 for a, b, _ in got))
+        self.assertEqual(speech.split_long([]), [])
+
+    def test_repeating_the_example_is_invented_speech(self):
+        self.assertTrue(speech.echoes("GitHub repository खोलेंगे और config.py में", "hi"))
+        self.assertTrue(speech.echoes(speech.EXAMPLE["ur"], "ur"))
+        for text in ("اس ویڈیو میں ہم ایک ایپ بنائیں گے", "npm install express لکھیں", "GitHub repository کھولیں"):
+            self.assertFalse(speech.echoes(text, "ur"), text)
+        self.assertFalse(speech.echoes("Create a React component", "en"))
+
     def test_turbo_may_name_hindi_or_urdu_when_it_is_clear(self):
         pick = speech.pick_language
         self.assertEqual(pick({"ur": .95, "hi": .04}, None, {}, sharp=True)[::2], ("ur", None))
