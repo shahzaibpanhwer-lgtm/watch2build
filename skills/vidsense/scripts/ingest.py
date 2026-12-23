@@ -72,16 +72,47 @@ def probe(path):
     return {**result, "ok": True, "size_mb": round(path.stat().st_size / 1e6, 2),
             "duration_s": round(float(info["format"].get("duration") or 0), 2),
             "width": width, "height": height, "codec": video.get("codec_name"),
+            "variable_frame_rate": is_variable(ffprobe, path),
             "has_audio": any(s.get("codec_type") == "audio" for s in streams), "sha256": sha256(path)}
 
 
-def first_frame(path, out):
+def is_variable(ffprobe, path):
+    """Compare the gaps between the first 300 frames. The rates in the file header are often wrong."""
+    out = run_tool([ffprobe, "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
+                    "-read_intervals", "%+#300", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+                    as_input(path)], timeout=60)[1]
+    times = sorted(float(t) for t in out.replace(",", " ").split() if t != "N/A")
+    # Skip the last few: with reordered frames, the cut at 300 can leave a hole there.
+    gaps = sorted(b - a for a, b in zip(times, times[1:] if len(times) < 300 else times[1:-16]))
+    return bool(gaps) and gaps[-1] > 1.5 * gaps[len(gaps) // 2] or bool(gaps) and gaps[0] < 0.5 * gaps[len(gaps) // 2]
+
+
+def metadata(ctx, progress):
+    """Stage: store validated media facts and check that the end of the video is readable."""
+    info = probe(ctx["video"])
+    if not info["ok"]:
+        raise ValueError(info["error"])
+    manifest, scratch = ctx["manifest"], ctx["dir"] / "check.jpg"
+    manifest["media"] = {k: v for k, v in info.items() if k not in ("path", "ok", "sha256")}
+    warnings = []
+    if not info["has_audio"]:
+        warnings.append("The video has no audio track.")
+    if not info["duration_s"]:
+        warnings.append("The video length is unknown.")
+    elif info["duration_s"] > 3 and first_frame(ctx["video"], scratch, info["duration_s"] - 2):
+        warnings.append("The end of the video could not be read, so the file may be incomplete.")
+    scratch.unlink(missing_ok=True)
+    manifest["warnings"] = warnings
+    yield "done"
+
+
+def first_frame(path, out, at=0):
     """Save one native-size frame. Returns an error sentence, or None when it worked."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return "ffmpeg is missing, so no frame was made."
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    code, _, _ = run_tool([ffmpeg, "-v", "error", "-y", "-protocol_whitelist", "file", "-i", as_input(path),
-                           "-frames:v", "1", "-q:v", "2", as_input(out)], timeout=60)
+    code, _, _ = run_tool([ffmpeg, "-v", "error", "-y", "-ss", str(at), "-protocol_whitelist", "file",
+                           "-i", as_input(path), "-frames:v", "1", "-q:v", "2", as_input(out)], timeout=60)
     return None if code == 0 and out.is_file() else "The video could not be decoded."

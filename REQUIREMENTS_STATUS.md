@@ -1,6 +1,8 @@
 # Requirements status
 
-Updated after M0 build, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+Updated after M1, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+
+Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed.
 
 ## Owner-approved changes to the SRS
 
@@ -27,15 +29,15 @@ Updated after M0 build, 23 December 2026. **M0 is not finished**: the app tests 
 | PR-02 | done | `build_zip.py` refuses other keys; tested |
 | PR-03 | done | Tested from an unrelated folder with a space in its name |
 | PR-04 | done | `doctor.py`. Tested on Linux only; macOS and Windows code is untested |
-| PR-05 | not started |  |
+| PR-05 | partial | Budget and resume work for stages and downloads. Hashing a file is not interruptible |
 | PR-06 | partial | Profile picked for 2 CPU / 4 GB; no heavy work to measure yet |
-| PR-07 | not started |  |
+| PR-07 | done | One sentence, asks for the file, stops after 3 attempts without progress |
 | PR-08 | not started |  |
 | PR-09 | not started |  |
 | PR-10 | partial | `doctor` names missing features; answers come in M5 |
-| FR-01 | not started |  |
-| FR-02 | partial | Content check and clear errors; missing-audio handling comes with M2 |
-| FR-03 | partial | Spaces, quotes, Unicode and leading dashes tested; rotation and variable frame rate not tested |
+| FR-01 | partial | Files and URLs work. `.vidsense.zip` import comes in M5. No download from a real video site has succeeded yet |
+| FR-02 | done | T13 passes: corrupt, cut-off, audio-only and silent files. Checked by content |
+| FR-03 | done | T12 passes. Rotation, variable frame rate, spaces, quotes and Unicode tested |
 | FR-04 | not started |  |
 | FR-05 | not started |  |
 | FR-06 | not started |  |
@@ -62,26 +64,26 @@ Updated after M0 build, 23 December 2026. **M0 is not finished**: the app tests 
 | FR-27 | not started |  |
 | FR-28 | not started |  |
 | FR-29 | not started |  |
-| FR-30 | not started |  |
-| FR-31 | not started |  |
+| FR-30 | done | Folder name is the first 16 characters of the SHA-256; the full hash, platform ID and title are in the manifest |
+| FR-31 | done | Stage engine tested with fake stages; real stages arrive in M2 to M4 |
 | FR-32 | not started |  |
 | FR-33 | not started |  |
-| FR-34 | not started |  |
+| FR-34 | done | `list`, `delete <id>`, `delete --all` |
 | NFR-01 | not started |  |
 | NFR-02 | not started |  |
 | NFR-03 | not started |  |
 | NFR-04 | not started |  |
 | NFR-05 | not started |  |
 | SEC-01 | partial | Rule is in SKILL.md; T10 not run |
-| SEC-02 | partial | No shell use in current scripts; the test scans every script |
-| SEC-03 | not started |  |
-| SEC-04 | not started |  |
+| SEC-02 | done | No shell use; a test scans every script |
+| SEC-03 | done | Every yt-dlp connection goes through a local checking proxy, redirects included. Limit: behind another proxy that resolves names itself, only the name and literal addresses can be checked |
+| SEC-04 | done | yt-dlp config files and browser cookies are off. A supplied cookie file is copied, never changed |
 | SEC-05 | not started |  |
-| SEC-06 | not started |  |
+| SEC-06 | partial | yt-dlp pinned in `requirements.txt`; speech packages come in M2 |
 | PRV-01 | not started |  |
 | PRV-02 | not started |  |
 | PRV-03 | not started |  |
-| PRV-04 | not started |  |
+| PRV-04 | done | Downloads are deleted when processing finishes, unless `--keep-video`. A user's file is never deleted |
 | PRV-05 | partial | No telemetry. `doctor` sends an empty request to 3 hosts; `--offline` skips it |
 | SK-01 | partial | SKILL.md is short; `references/` comes in M5 |
 | SK-02 | partial | Temporary M0 description; the SRS text returns in M5 when it is true |

@@ -12,6 +12,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import fetch
+
 HOSTS = ("pypi.org", "huggingface.co", "www.youtube.com")
 INSTALL = {
     "Darwin": "brew install ffmpeg",
@@ -34,14 +36,14 @@ def check_tools():
     tools = {}
     for name, flag in (("ffmpeg", "-version"), ("ffprobe", "-version"),
                        ("tesseract", "--version"), ("yt-dlp", "--version")):
-        path = shutil.which(name)
+        command = fetch.ytdlp_command() if name == "yt-dlp" else [shutil.which(name)]
         tools[name] = {"ok": False}
-        if path:
-            code, out, err = run_tool([path, flag])
+        if command and command[0]:
+            code, out, err = run_tool([*command, flag])
             lines = (out or err).strip().splitlines()
             tools[name] = {"ok": code == 0, "version": lines[0][:80] if lines else ""}
             if name == "tesseract" and code == 0:
-                tools[name]["languages"] = run_tool([path, "--list-langs"])[1].split("\n")[1:]
+                tools[name]["languages"] = run_tool([*command, "--list-langs"])[1].split("\n")[1:]
                 tools[name]["languages"] = [x.strip() for x in tools[name]["languages"] if x.strip()]
     tools["faster-whisper"] = {"ok": importlib.util.find_spec("faster_whisper") is not None}
     return tools
