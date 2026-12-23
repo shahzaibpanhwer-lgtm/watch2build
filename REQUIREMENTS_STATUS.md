@@ -1,6 +1,6 @@
 # Requirements status
 
-Updated after M6, 23 December 2026. **The build is finished. The release is not**: the app tests in `docs/M0_TEST_GUIDE.md` (M0), one real YouTube link and the merge into `main` wait for the owner.
+Updated after M6, 23 December 2026. **The build is finished. The release is not**: the app tests in `docs/M0_TEST_GUIDE.md` (M0) and one real YouTube link wait for the owner. The code is in `main` since 23 December 2026.
 
 Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
@@ -28,7 +28,7 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 
 | App | Skill installs | Scripts run | Video reaches scripts | Claude sees the frame |
 |---|---|---|---|---|
-| Claude Code, cloud session | pass, as a plugin from a local folder | pass | not tested as an upload | pass |
+| Claude Code, cloud session | pass, as a plugin from GitHub | pass | not tested as an upload | pass |
 | Claude Code, own computer | not tested | not tested | not tested | not tested |
 | Web chat | not tested | not tested | not tested | not tested |
 | Desktop chat | not tested | not tested | not tested | not tested |
@@ -55,7 +55,7 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 
 - [ ] Every MUST has a passing test or an exception approved by the owner. **Open:** the rows marked `partial` below
 - [x] The support table shows tested results, not assumptions
-- [ ] A new user can install and get a first answer from the README alone. **Passed here** by a Claude session that knew only the README, on a clean Ubuntu home folder: right answer after 108 seconds, no failed step. It installed from a local folder. **Open:** from GitHub it works only after the merge into `main`, and only for people who can see the repository
+- [ ] A new user can install and get a first answer from the README alone. **Passed here** by a Claude session that knew only the README, on a clean Ubuntu home folder: right answer after 108 seconds, no failed step. It installed from a local folder; the install command from GitHub was tested separately after the merge and works. **Open:** the repository is private, so it works only for people who can see it
 - [x] No paid key is needed for the default flow
 - [x] The comparison with `claude-video` is reproducible: `compare/README.md`. The private voice recording is the exception
 
@@ -128,7 +128,7 @@ Hiding keys: 11 kinds of invented keys and passwords, 1,000 each. Read correctly
 | Comparison, 6 videos, 19 questions | 40 of 41 points. See `compare/README.md` |
 | Movement and counting again, after the fixes | 12 of 12 points with 57 pictures; 11 of 12 with 121 before |
 
-`/plugin install` from GitHub, and Claude starting the skill by itself in a new session, are not tested.
+Installing from GitHub with `claude plugin install vidsense --marketplace shahzaibpanhwer-lgtm/watch2build` works. Claude starting the skill by itself in a new session is not tested.
 
 ## Links
 
