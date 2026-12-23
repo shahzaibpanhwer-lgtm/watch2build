@@ -147,7 +147,7 @@ class SpeechStage(Home):
         first = self.go(script=self.TWO)[1]
         out = self.go("--languages", "ur,en", script=self.TWO)[1]
         self.assertEqual([r["lang"] for r in self.rows(out)], ["ur", "en"])
-        self.assertEqual((first["id"], out["reused"]), (out["id"], ["metadata", "voice", "scan"]))
+        self.assertEqual((first["id"], out["reused"]), (out["id"], ["metadata", "voice", "scan", "text", "code"]))
         self.assertFalse(any("Hindi or Urdu" in n for n in out["speech"]["notes"]))
         self.assertEqual(self.go(script=[])[1]["reused"], ALL)   # hint is remembered
 
@@ -189,7 +189,7 @@ class SpeechStage(Home):
                 mock.patch.object(speech, "read_audio", lambda *a: [0.0]), \
                 mock.patch.object(speech, "find_voice", lambda audio: [[0, .3], [5, 5.4]]):
             out = vidsense.execute(["run", str(self.clip), "--speech-model", "turbo"])[1]
-        self.assertEqual((out["id"], out["speech"]["model"], out["reused"]), (first["id"], "turbo", ["metadata", "scan"]))
+        self.assertEqual((out["id"], out["speech"]["model"], out["reused"]), (first["id"], "turbo", ["metadata", "scan", "text", "code"]))
 
     def test_silent_audio_without_a_model(self):
         make_clip(self.dir / "s.mp4", args=["-f", "lavfi", "-i", "anullsrc", "-shortest"])

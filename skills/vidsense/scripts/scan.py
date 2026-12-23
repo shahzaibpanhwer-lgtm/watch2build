@@ -6,6 +6,8 @@ import shutil
 import subprocess
 
 import index_store as store
+import ocr
+import terms
 from ingest import as_input
 from zoom import BUDGETS, tokens
 
@@ -268,7 +270,7 @@ def nearby(speech, a, b):
     return " ".join(s["text"] for s in speech if s["end"] >= a and s["start"] <= b)
 
 
-def score(row, dwell, speech, wanted):
+def score(row, dwell, speech, wanted, news=""):
     """How much a picture deserves a closer look, 0 to 1. Also records why."""
     said = nearby(speech, row["since"] - 3, row["t"] + 3)
     why = []
@@ -281,8 +283,12 @@ def score(row, dwell, speech, wanted):
         value, why = value + 0.15, why + ["speaker points at the screen"]
     if TROUBLE.search(said):
         value, why = value + 0.15, why + ["speaker mentions a problem"]
-    if wanted & set(words_of(said)):
+    if wanted & (set(words_of(said)) | set(words_of(news))):
         value, why = value + 0.25, why + ["matches the question"]
+    if row.get("kind") in ("editor", "terminal") and row["text"] > 0:
+        value, why = value + 0.1, why + [row["kind"]]
+    if ocr.TROUBLE.search(news):
+        value, why = value + 0.3, why + ["error on screen"]
     row["look"] = why
     return round(min(value, 1), 3)
 
@@ -375,9 +381,17 @@ def overview(ctx, progress):
     start, end = span(manifest)
     rows = store.read_rows(folder / "frames.jsonl")
     speech = store.read_rows(folder / "speech.jsonl")
+    seen = store.read_rows(folder / "ocr.jsonl")
+    terms.mark(speech, seen)
+    store.write_rows(folder / "speech.jsonl", speech)
+    news, before = {}, set()        # lines of text that were not on the picture before
+    for r in rows:
+        lines = {x.strip() for b in seen if b["frame"] == r["id"] for x in b["text"].split("\n")}
+        if lines:
+            news[r["id"]], before = "\n".join(sorted(lines - before)), lines
     wanted = set(words_of(settings.get("question") or ""))
     for r, following in zip(rows, [*rows[1:], {"t": end}]):
-        r["score"] = score(r, following["t"] - r["t"], speech, wanted)
+        r["score"] = score(r, following["t"] - r["t"], speech, wanted, news.get(r["id"], ""))
     store.write_rows(folder / "frames.jsonl", rows)
     store.write_json(folder / "chapters.json", make_chapters(rows, speech, start, end))
 

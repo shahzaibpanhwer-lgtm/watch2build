@@ -15,10 +15,12 @@ sys.dont_write_bytecode = True  # the skill folder may be read-only
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import captions  # noqa: E402
+import codefiles  # noqa: E402
 import doctor  # noqa: E402
 import fetch  # noqa: E402
 import index_store as store  # noqa: E402
 import ingest  # noqa: E402
+import ocr  # noqa: E402
 import scan  # noqa: E402
 import speech  # noqa: E402
 import zoom  # noqa: E402
@@ -29,8 +31,10 @@ STAGES = [
     store.Stage("voice", speech.voice, uses=("speech_model", "subtitles", "range"), needs=("metadata",)),
     store.Stage("speech", speech.speech, uses=("languages",), needs=("voice",)),
     store.Stage("scan", scan.scan, uses=("range",), needs=("metadata",)),
-    store.Stage("map", scan.overview, uses=("budget", "question"), needs=("scan", "speech")),
-    store.Stage("look", zoom.look, needs=("map",)),
+    store.Stage("text", ocr.read, uses=("ocr",), needs=("scan",)),
+    store.Stage("code", codefiles.build, needs=("text",)),
+    store.Stage("map", scan.overview, uses=("budget", "question"), needs=("text", "speech"), version=2),
+    store.Stage("look", zoom.look, needs=("map",), version=2),
 ]
 KEEP_HOURS = 24  # how long a downloaded video stays for closer looks
 MAX_STALLED = 2  # download attempts in a row that may end with no new data
@@ -127,6 +131,7 @@ def configure(home, manifest, args):
     if args.budget:
         settings["budget"] = args.budget
     settings.setdefault("budget", "normal")
+    settings["ocr"] = settings.get("ocr") or ocr.installed()    # reading done on another computer is kept
     if args.question and manifest["stages"].get("look", {}).get("status") != "done":
         settings["question"] = args.question     # later questions are answered from the index
     set_range(manifest, args)
@@ -156,7 +161,8 @@ def process(home, manifest, video, deadline):
     gaps = manifest["view"]["coverage"]["gaps"]
     return MISSING_EVIDENCE if gaps else DONE, {"ok": True, "status": "done", "id": manifest["id"], "source": manifest["source"],
                   "media": manifest["media"], "warnings": manifest["warnings"],
-                  "speech": manifest["speech"], "view": manifest["view"], "reused": reused,
+                  "speech": manifest["speech"], "text": manifest["text"], "code": manifest["code"],
+                  "view": manifest["view"], "reused": reused,
                   "index": str(home / manifest["id"])}
 
 
@@ -309,13 +315,45 @@ def cmd_resume(args):
     return process(home, manifest, video, deadline)
 
 
+def original(home, manifest):
+    """The video behind an index, checked to be the same one."""
+    source = manifest["source"]
+    if source["type"] == "url":
+        video = own_video(home, manifest)
+        if not video:
+            raise Stop(BAD_INPUT, "The downloaded video was deleted. Run its URL again with --keep-video for a closer look.")
+        return video
+    video = Path(source["path"])
+    if not video.is_file():
+        raise Stop(BAD_INPUT, "The original video is no longer there. Run the command again with its new location.")
+    if ingest.sha256(video) != manifest["sha256"]:
+        raise Stop(BAD_INPUT, "The video file has changed since it was processed. Run the command on it again.")
+    return video
+
+
+def room_for(manifest, cost, budget):
+    """The token limit, or a stop when this would go over it."""
+    used = manifest["view"]["tokens"] + manifest.get("zoom_tokens", 0)
+    limit = zoom.BUDGETS[budget or manifest["view"]["budget"]][0]
+    if used + cost > limit:
+        raise Stop(BAD_INPUT, f"This needs about {cost} image tokens, and {used} of the {limit} in the budget are "
+                   "used. Ask the user, then use a crop, a smaller window or a higher --budget.")
+    return limit
+
+
+def spend(home, manifest, pictures):
+    manifest["zoom_tokens"] = manifest.get("zoom_tokens", 0) + sum(p["tokens"] for p in pictures)
+    store.save(home, manifest)
+    return manifest["view"]["tokens"] + manifest["zoom_tokens"]
+
+
 def cmd_zoom(args):
     home = need_home()
     need_media_tools()
     manifest = store.load(home, args.id)
     if not manifest or "view" not in manifest:
         raise Stop(BAD_INPUT, "There is no finished index with this id. Use list to see them.")
-    media, source, view = manifest["media"], manifest["source"], manifest["view"]
+    media = manifest["media"]
     at = clock(args.at)
     if at > media["duration_s"]:
         raise Stop(BAD_INPUT, f"The video is only {scan.stamp(media['duration_s'])} long.")
@@ -328,25 +366,11 @@ def cmd_zoom(args):
         crop = [int(x) for x in args.crop.split(",")]
         if min(crop[2:]) < 8 or crop[0] + crop[2] > media["width"] or crop[1] + crop[3] > media["height"]:
             raise Stop(BAD_INPUT, f"The crop does not fit inside {media['width']}x{media['height']}.")
-    if source["type"] == "url":
-        video = own_video(home, manifest)
-        if not video:
-            raise Stop(BAD_INPUT, "The downloaded video was deleted. Run its URL again with --keep-video for a closer look.")
-    else:
-        video = Path(source["path"])
-        if not video.is_file():
-            raise Stop(BAD_INPUT, "The original video is no longer there. Run the command again with its new location.")
-        if ingest.sha256(video) != manifest["sha256"]:
-            raise Stop(BAD_INPUT, "The video file has changed since it was processed. Run the command on it again.")
-
+    video = original(home, manifest)
     at = min(at, max(0, media["duration_s"] - 0.25))
     times = zoom.around(video, media, at, args.window, 0, media["duration_s"])
     each = zoom.tokens(*(crop[2:] if crop else (media["width"], media["height"])))
-    used = view["tokens"] + manifest.get("zoom_tokens", 0)
-    limit = zoom.BUDGETS[args.budget or view["budget"]][0]
-    if used + each * len(times) > limit:
-        raise Stop(BAD_INPUT, f"This needs about {each * len(times)} image tokens, and {used} of the {limit} in the budget are "
-                   "used. Ask the user, then use a crop, a smaller window or a higher --budget.")
+    limit = room_for(manifest, each * len(times), args.budget)
     frames, folder = [], home / manifest["id"]
     for t in times:
         name = f"zoom/z{int(t * 100):07d}" + ("-" + "-".join(map(str, crop)) if crop else "") + ".jpg"
@@ -354,10 +378,138 @@ def cmd_zoom(args):
             frames.append({"t": t, "file": name, "tokens": zoom.tokens(*ingest.probe_image(folder / name))})
     if not frames:
         raise Stop(MISSING_EVIDENCE, "No picture could be read at this moment.")
-    manifest["zoom_tokens"] = manifest.get("zoom_tokens", 0) + sum(f["tokens"] for f in frames)
-    store.save(home, manifest)
     return DONE, {"ok": True, "id": args.id, "index": str(folder), "frames": frames,
-                  "tokens_used": view["tokens"] + manifest["zoom_tokens"], "budget_tokens": limit}
+                  "tokens_used": spend(home, manifest, frames), "budget_tokens": limit}
+
+
+def pick_code(args):
+    """The index, all its code files, and the file and version asked for."""
+    home = need_home()
+    manifest = store.load(home, args.id)
+    if not manifest or "code" not in manifest or "view" not in manifest:
+        raise Stop(BAD_INPUT, "There is no finished index with this id. Use list to see them.")
+    if manifest["text"]["status"] != "read":
+        raise Stop(MISSING_EVIDENCE, manifest["text"]["reason"] + " Use zoom, and do not call any code verified.")
+    files = codefiles.load(home / manifest["id"])
+    if not args.file:
+        return home, manifest, files, None, None
+    file = next((f for f in files if args.file in (f["name"], f["folder"])), None)
+    if not file:
+        raise Stop(MISSING_EVIDENCE, "This file was not seen in the video. Seen: " + (", ".join(f["name"] for f in files) or "no code") + ".")
+    number = args.version or len(file["versions"])
+    if not 1 <= number <= len(file["versions"]):
+        raise Stop(BAD_INPUT, f"{file['name']} has versions 1 to {len(file['versions'])}.")
+    return home, manifest, files, file, file["versions"][number - 1]
+
+
+def cut_out(home, manifest, wanted, budget):
+    """Save crops for [(view, rows or None, extra)]. Returns what was saved."""
+    need_media_tools()
+    media, video = manifest["media"], original(home, manifest)
+    boxes = [codefiles.crop_box(view, media, rows) for view, rows, _ in wanted]
+    limit = room_for(manifest, sum(zoom.tokens(*b[2:]) for b in boxes), budget)
+    out, folder = [], home / manifest["id"]
+    for (view, _, extra), box in zip(wanted, boxes):
+        name = f"crops/{view['frame']}-" + "-".join(map(str, box)) + ".jpg"
+        if zoom.grab(video, view["t"], folder / name, media, box):
+            out.append({"file": name, "t": view["t"], "tokens": zoom.tokens(*box[2:]), **extra})
+    return out, spend(home, manifest, out), limit
+
+
+def cmd_code(args):
+    home, manifest, files, file, version = pick_code(args)
+    if not file:
+        return DONE, {"ok": True, "id": args.id, "files": [
+            {"name": f["name"], "first_seen": f["first_seen"], "last_seen": f["last_seen"], "versions": [
+                {"version": v["version"], "from": v["from"], "to": v["to"], "changes": v["changes"], "label": v["label"],
+                 "not_visible": codefiles.gaps_of(v, f["numbered"])} for v in f["versions"]]} for f in files]}
+    wanted = []
+    for view, a, b in codefiles.cover(file, version):
+        lines = version["parts"][view["part"]]
+        own = next((lines[n] for n in range(a, b + 1) if n in lines and lines[n]["frame"] == view["frame"]), None)
+        extra = {"lines": [a, b]}
+        moved = 0 if own is None else next(n for n in range(a, b + 1) if lines.get(n) is own) - own["seen_as"]
+        if moved and file["numbered"]:
+            extra["numbers_on_screen"] = [a - moved, b - moved]
+        wanted.append((view, None, extra))
+    crops, used, limit = cut_out(home, manifest, wanted, args.budget)
+    return DONE, {"ok": True, "id": args.id, "file": file["name"], "version": version["version"], "label": version["label"],
+                  "index": str(home / args.id), "crops": crops, "notes": version["notes"],
+                  **limits_of(file, version), "write": codefiles.describe(version, file["numbered"], file["name"]),
+                  "next": "Look at every crop and write exactly what it shows, blank lines and indentation included, to a text "
+                          "file. Keep the marked gaps. Then run save-code with --from.",
+                  "tokens_used": used, "budget_tokens": limit}
+
+
+def limits_of(file, version):
+    """What the video leaves open about a version, for the answer to the user."""
+    return {"may_continue_after": codefiles.may_continue(file, version), "last_seen_before_edit": codefiles.older(file, version)}
+
+
+def numbers(text):
+    if text and not re.fullmatch(r"\d+(,\d+)*", text):
+        raise Stop(BAD_INPUT, "Give line numbers like 4,17.")
+    return {int(x) for x in text.split(",")} if text else set()
+
+
+def cmd_save_code(args):
+    home, manifest, files, file, version = pick_code(args)
+    source, sure, unsure = Path(args.from_), numbers(args.confirm), numbers(args.unsure)
+    if not source.is_file() or source.stat().st_size > 2_000_000:
+        raise Stop(BAD_INPUT, "The file given with --from was not found, or is too large.")
+    if version["label"] == "unreadable":
+        raise Stop(MISSING_EVIDENCE, "This code is unreadable in the video. Say so instead of guessing.", label="unreadable")
+    early = (sure | unsure) - set(version.get("asked", []))
+    if early:
+        raise Stop(BAD_INPUT, f"Lines {sorted(early)} were not sent for a second look yet. Run save-code without them first.")
+    text = source.read_text(encoding="utf-8")
+    try:
+        differ = codefiles.check(version, file["numbered"], file["name"], text, sure | unsure)
+    except codefiles.Refused as e:
+        raise Stop(MISSING_EVIDENCE, str(e)) from None
+    folder = home / manifest["id"]
+    by_frame = {v["frame"]: v for v in file["views"]}
+    if differ:
+        video, pictures = original(home, manifest), {}
+
+        def read(draft):
+            view = by_frame[draft["frame"]]
+            if view["frame"] not in pictures:
+                pictures[view["frame"]] = ocr.native_gray(video, view["t"], manifest["media"])
+            gray = pictures[view["frame"]]
+            return [] if gray is None else ocr.second_readings(gray, draft, view["char"], 2.2 * view["char"])
+        differ = codefiles.settle(differ, read)
+    if differ:
+        version["asked"] = sorted({*version.get("asked", []), *(d["line"] for d in differ)})
+        store.write_json(folder / "code" / "files.json", files)
+        wanted = []
+        for d in differ:        # neighbouring lines share a crop
+            view, y, seen_as = by_frame[d["draft"]["frame"]], d["draft"]["y"], d["draft"]["seen_as"]
+            step, last = 2.2 * view["char"], wanted[-1] if wanted else None
+            if last and last[0] is view and 0 <= y - last[1][1] < 3 * step:
+                last[1][1] = y + step
+                last[2]["lines"].append(d["line"])
+                last[2]["numbers_on_screen"].append(seen_as)
+            else:
+                wanted.append((view, [y - step, y + step], {"lines": [d["line"]], "numbers_on_screen": [seen_as]}))
+        crops, used, limit = cut_out(home, manifest, wanted, args.budget)
+        return DONE, {"ok": True, "status": "second look needed", "saved": False,
+                      "differ": [{k: d[k] for k in ("line", "yours", "tesseract", "length") if k in d} for d in differ], "crops": crops,
+                      "index": str(folder), "next": "Look at these crops. Fix your text where it was wrong, then run save-code again. Add "
+                      "--confirm for lines you now see clearly, and --unsure for lines you still cannot read for certain.",
+                      "tokens_used": used, "budget_tokens": limit}
+    gaps = codefiles.gaps_of(version, file["numbered"])
+    label = "partial" if gaps or unsure or version["notes"] else "verified"
+    path = codefiles.save(folder, file, version, text)
+    version.update(label=label, unsure=sorted(unsure), second_look=sorted(sure), saved=path.relative_to(folder).as_posix())
+    store.write_json(folder / "code" / "files.json", files)
+    if version is file["versions"][-1]:
+        next(c for c in manifest["code"] if c["name"] == file["name"] and c["first_seen"] == file["first_seen"])["label"] = label
+        store.save(home, manifest)
+    return DONE, {"ok": True, "status": "saved", "saved": str(path), "file": file["name"], "version": version["version"],
+                  "label": label, "not_visible": gaps, "unsure": sorted(unsure), "second_look": sorted(sure),
+                  "notes": version["notes"], **limits_of(file, version), "syntax": {"checked": False, "ok": None, "error": "Not checked, because lines are missing."} if gaps
+                  else codefiles.syntax(file["name"], text)}
 
 
 def cmd_list(args):
@@ -433,6 +585,16 @@ def execute(argv=None):
     p.add_argument("--window", type=float, default=5, metavar="SECONDS")
     p.add_argument("--crop", metavar="X,Y,W,H")
     p.add_argument("--budget", choices=list(zoom.BUDGETS), help="allow more image tokens than the run did")
+    code = command("code", cmd_code, "list the code files in a video, or cut out one file for reading")
+    keep = command("save-code", cmd_save_code, "check code read from the crops against a second reading, and save it")
+    for p in (code, keep):
+        p.add_argument("id")
+        p.add_argument("--file", required=p is keep, metavar="NAME")
+        p.add_argument("--version", type=int, metavar="N", help="default: the last one")
+        p.add_argument("--budget", choices=list(zoom.BUDGETS), help="allow more image tokens than the run did")
+    keep.add_argument("--from", dest="from_", required=True, metavar="PATH", help="text file with the code as read from the crops")
+    keep.add_argument("--confirm", metavar="LINES", help="lines checked in the second look, for example 4,17")
+    keep.add_argument("--unsure", metavar="LINES", help="lines that stay uncertain; the label becomes partial")
     p = command("get-model", cmd_get_model, "download the speech model (small: 486 MB, base: 148 MB, turbo: 1.6 GB)")
     p.add_argument("name", nargs="?", choices=list(speech.MODELS))
     p.add_argument("--time-budget", type=float, default=90, metavar="SECONDS")

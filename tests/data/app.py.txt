@@ -1,0 +1,51 @@
+from dataclasses import dataclass, field
+from pathlib import Path
+import argparse
+import json
+
+DEFAULT_PATH = Path.home() / ".notes" / "db.json"
+
+
+@dataclass
+class Note:
+    title: str
+    tags: list[str] = field(default_factory=list)
+    stars: int = 0
+
+    def score(self, query: str) -> float:
+        words = query.lower().split()
+        hits = sum(1 for w in words if w in self.title.lower())
+        bonus = 0.5 if set(words) & set(self.tags) else 0.0
+        return hits / max(len(words), 1) + bonus + self.stars * 0.1
+
+
+class Store:
+    def __init__(self, path: Path = DEFAULT_PATH):
+        self.path = path
+        self.notes: list[Note] = []
+
+    def load(self) -> None:
+        if not self.path.exists():
+            return
+        with open(self.path, encoding="utf-8") as f:
+            self.notes = [Note(**row) for row in json.load(f)]
+
+    def search(self, query: str, limit: int = 5) -> list[Note]:
+        ranked = sorted(self.notes, key=lambda n: -n.score(query))
+        return [n for n in ranked if n.score(query) > 0][:limit]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="notes")
+    parser.add_argument("query", nargs="+")
+    parser.add_argument("--limit", type=int, default=5)
+    args = parser.parse_args()
+    store = Store()
+    store.load()
+    for i, note in enumerate(store.search(" ".join(args.query), args.limit), 1):
+        print(f"{i:>2}. {note.title:<40} {'*' * note.stars}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

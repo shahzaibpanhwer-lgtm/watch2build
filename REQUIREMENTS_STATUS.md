@@ -1,6 +1,6 @@
 # Requirements status
 
-Updated after M3, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+Updated after M4, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
 
 Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
@@ -15,6 +15,9 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 
 - **Contact sheets** are at most 1,568 tokens (about 1452 x 816), so older models do not shrink them. Long videos switch to 4 x 4 when 3 x 3 cannot cover them.
 - **Image budget:** a run uses up to 75%, so follow-up zooms have room.
+- **Gap marker:** `// [not visible in video] lines 4-9` in languages that use `//`, `#` elsewhere, with the line numbers when known.
+- **Who gives the `verified` label:** the script, never Claude. It needs two matching readings (Tesseract and Claude), or a second look at each line where they differ.
+- **`verified` covers the lines shown.** Whether a file goes on past the last line, and which lines were last seen before an edit, is reported separately.
 - **numpy** is required for comparing frames.
 
 ## Support table (tested facts only)
@@ -50,6 +53,19 @@ Whole run of 7 joined clips per language, with the right language in effect:
 | Text changes caught in that film, beside a moving picture | 150 of 150 |
 | Longest single call with a 20 s budget | 21 s |
 
+## Code measurements (generated editor screens, 1080p H.264, 14 to 20 px fonts)
+
+| Measure | Result |
+|---|---|
+| Blind test: a separate agent that had not seen the code read 4 files (5,645 characters) from the crops | 100% right, before any second look (target: 98% in `verified` blocks) |
+| Tesseract alone, 12 screens | 98% to 99% of characters right; every line found on 12 of 12; indentation exact on 10 of 12 |
+| One-character mistakes planted in a reading | 150 of 150 caught by the comparison |
+| Lines sent for a second look although Claude was right | 31 of 196, mostly joined symbols such as `=>` |
+| Reading time on 2 cores | 0.4 s per sparse picture, about 1.2 s per full page of code; at most 400 pictures per video |
+
+- Real recordings, 720p, zoomed editors and other fonts are not measured yet.
+- The code shown is ordinary code. Unusual code may be harder to read.
+
 ## Links
 
 | Link | Result |
@@ -65,6 +81,8 @@ Whole run of 7 joined clips per language, with the right language in effect:
 | T6 Urdu + English | partial: passes when the language changes at a pause; mixing inside a sentence needs a real clip |
 | T7 Hindi + English | partial: same as T6 |
 | T3 slides, one word different | pass: 8 of 8 |
+| T4 small font (14 px at 1080p), dark and light | pass on generated screens |
+| T5 file scrolled and edited | pass: 2 files kept apart, 1 edit found at the right moment, unseen lines 26-30 stay marked |
 | T8 hour-long lecture | pass for viewing: 7 of 7 planted slides on the sheets, on `low` and `normal`. Spoken facts and answers are tested in M5 |
 | T9 error under 1 second | pass at 0.8, 0.5 and 0.35 s. Under 0.25 s it can be missed |
 
@@ -92,22 +110,22 @@ Whole run of 7 joined clips per language, with the right language in effect:
 | FR-08 | partial | Never translated. Answer language comes in M5 |
 | FR-09 | done | Silero voice detection first; without it, only total silence is recognised |
 | FR-10 | partial | Confidence and flags stored. The rule that flagged text cannot support a claim alone comes in M5 |
-| FR-11 | not started | Needs OCR words, so moved to M4 |
+| FR-11 | done | Package names and names like `useState` seen on screen within 60 s. The original text stays; `fixes` lists what was heard and what was shown |
 | FR-12 | done | 4 looks per second over the whole range: scene, text and even samples |
 | FR-13 | done | 3 x 3 with the time drawn on each picture |
 | FR-14 | done | The topic is a quote from the speech plus key terms; Claude writes the final wording |
-| FR-15 | partial | Text changes, brief flashes, spoken cues, spoken errors and the question. Recognising code, terminals and errors on screen comes in M4 |
+| FR-15 | done | Also editor, terminal and errors on screen |
 | FR-16 | done | T3 passes. Compared in 8 x 8 cells of a half-size 1080p frame |
 | FR-17 | done | Full-size frames by importance; every chapter gets one first |
 | FR-18 | done | Maximum 60 s; gaps are listed and give exit code 6 |
 | FR-19 | partial | `zoom` works and stops at the budget. The 3-round rule goes in SKILL.md (M5) |
-| FR-20 | done | Crops come from the source; nothing is enlarged |
-| FR-21 | not started |  |
-| FR-22 | not started |  |
-| FR-23 | not started |  |
-| FR-24 | not started |  |
-| FR-25 | not started |  |
-| FR-26 | not started |  |
+| FR-20 | done | Crops come from the source; nothing Claude sees is enlarged. Text is enlarged only for Tesseract |
+| FR-21 | done | Editor, terminal, browser, slide, diagram and picture, tested on one generated example of each. Editor and terminal frames are cropped |
+| FR-22 | done | Line numbers, columns and indentation are kept. Joined symbols such as `!==` are often misread, so Claude's reading decides |
+| FR-23 | partial | The script refuses code that was not compared with a crop reading. The instruction to look comes with SKILL.md (M5) |
+| FR-24 | done | T5 passes. Edits made off screen are reported as notes |
+| FR-25 | done | Filled, missing or moved gaps are refused |
+| FR-26 | done | Python and JSON, and JavaScript when Node is present. Parsed only, never run |
 | FR-27 | not started |  |
 | FR-28 | not started |  |
 | FR-29 | not started |  |

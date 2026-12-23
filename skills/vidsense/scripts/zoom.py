@@ -59,6 +59,22 @@ def plan(rows, chapters, media, spare):
     return (firsts + [r for r in best_first if r["id"] not in taken])[:max(0, spare // each)]
 
 
+def useful(ocr, media):
+    """The part with code and terminal output for each picture, when that is clearly smaller than the picture."""
+    width, height, out = media["width"], media["height"], {}
+    boxes = {}
+    for b in ocr:
+        if b["kind"] in ("code", "terminal") and b["text"].count("\n") >= 2:
+            boxes.setdefault(b["frame"], []).append(b["box"])
+    for frame, found in boxes.items():
+        x1, y1 = min(b[0] for b in found) - width // 24, min(b[1] for b in found) - height // 18      # with line numbers and name
+        x2, y2 = max(b[0] + b[2] for b in found) + width // 48, max(b[1] + b[3] for b in found) + height // 36
+        x1, y1, x2, y2 = max(0, x1), max(0, y1), min(width, x2), min(height, y2)
+        if (x2 - x1) * (y2 - y1) < 0.75 * width * height:
+            out[frame] = [x1, y1, x2 - x1, y2 - y1]
+    return out
+
+
 def look(ctx, progress):
     """Stage: extract full-size frames for the most important moments, within the budget."""
     from scan import RUN_SHARE
@@ -70,15 +86,17 @@ def look(ctx, progress):
         manifest.pop("zoom_tokens", None)
         rows, chapters = store.read_rows(folder / "frames.jsonl"), store.read_json(folder / "chapters.json")
         picks = plan(rows, chapters, media, int(view["budget_tokens"] * RUN_SHARE) - view["tokens"])
-        progress["todo"] = [[r["id"], r["t"], r["look"], r["score"]] for r in sorted(picks, key=lambda r: r["t"])]
+        areas = useful(store.read_rows(folder / "ocr.jsonl"), media)
+        progress["todo"] = [[r["id"], r["t"], r["look"], r["score"], r.get("kind"), areas.get(r["id"])] for r in sorted(picks, key=lambda r: r["t"])]
         progress["next"] = 0
     todo = progress["todo"]
     while progress["next"] < len(todo):
-        id_, t, why, value = todo[progress["next"]]
+        id_, t, why, value, kind, area = todo[progress["next"]]
         file = f"frames/{id_}.jpg"
-        if grab(ctx["video"], t, folder / file, media):
+        if grab(ctx["video"], t, folder / file, media, area):
             cost = tokens(*probe_image(folder / file))
-            view["frames"].append({"id": id_, "t": t, "file": file, "tokens": cost, "look": why, "score": value})
+            view["frames"].append({"id": id_, "t": t, "file": file, "tokens": cost, "look": why, "score": value,
+                                   "kind": kind, "crop": area})
             view["tokens"] += cost
         progress["next"] += 1
         yield "done" if progress["next"] == len(todo) else None
