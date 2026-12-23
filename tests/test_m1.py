@@ -95,7 +95,7 @@ class Index(Home):
         shutil.copy(self.clip, self.dir / "b.mp4")
         _, second, _ = self.run_cli("run", self.dir / "b.mp4")
         self.assertEqual(first["id"], second["id"])
-        self.assertEqual((first["reused"], second["reused"]), ([], ["metadata"]))
+        self.assertEqual((first["reused"], second["reused"]), ([], ["metadata", "voice", "speech"]))
         self.assertTrue(ingest.sha256(self.clip).startswith(first["id"]))
 
     def test_list_and_delete_never_touch_the_users_file(self):
@@ -258,7 +258,7 @@ class Server(http.server.SimpleHTTPRequestHandler):
         self.send_response(206 if rng else 200)
         if rng:
             self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
-        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Type", self.guess_type(self.path))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(len(data) - start))
         self.end_headers()
@@ -276,8 +276,8 @@ class Server(http.server.SimpleHTTPRequestHandler):
 
 
 @unittest.skipUnless(FFMPEG and YTDLP, "ffmpeg and yt-dlp needed")
-class Download(Home):
-    """Real yt-dlp against a loopback server. Only the name video.test is allowed through."""
+class Site(Home):
+    """A loopback web server. Only the name video.test is allowed through."""
 
     def setUp(self):
         super().setUp()
@@ -305,6 +305,11 @@ class Download(Home):
 
     def url(self, path="v.mp4"):
         return f"http://video.test:{self.port}/{path}"
+
+
+@unittest.skipUnless(FFMPEG and YTDLP, "ffmpeg and yt-dlp needed")
+class Download(Site):
+    """Real yt-dlp against the loopback server."""
 
     def test_download_reuse_and_cleanup(self):
         code, out = self.call("run", self.url())

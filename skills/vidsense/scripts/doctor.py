@@ -152,7 +152,7 @@ def pick_profile(cpus, free_gb):
     return {"name": "standard", "speech_model": "small"}
 
 
-def unavailable(tools, network):
+def unavailable(tools, network, models=()):
     """One plain sentence for every feature that will not work here."""
     out = []
     missing = [n for n in ("ffmpeg", "ffprobe") if not tools[n]["ok"]]
@@ -160,7 +160,9 @@ def unavailable(tools, network):
         out.append(f"No video processing: {' and '.join(missing)} missing.")
     if not tools["faster-whisper"]["ok"]:
         out.append("No local transcription: faster-whisper is not installed.")
-    if not network["huggingface.co"].startswith(("answers", "not checked")):
+    elif not models:
+        out.append("No local transcription yet: download the speech model with get-model.")
+    if not models and not network["huggingface.co"].startswith(("answers", "not checked")):
         out.append("The speech model cannot be downloaded: huggingface.co did not answer.")
     if not tools["tesseract"]["ok"]:
         out.append("No OCR search: Tesseract is missing. Claude can still read images directly.")
@@ -174,8 +176,10 @@ def unavailable(tools, network):
 
 
 def run(offline=False):
+    import speech  # here, because speech uses this module too
     tools, network, ram, cpus = check_tools(), check_network(offline), ram_gb(), cpu_count()
     home = index_home()
+    models = [m for m in speech.MODELS if home and speech.model_ready(home, m)]
     ok = tools["ffmpeg"]["ok"] and tools["ffprobe"]["ok"]
     data = {
         "ok": ok,
@@ -189,7 +193,8 @@ def run(offline=False):
         "disk_free_gb": round(shutil.disk_usage(home).free / 1024 ** 3, 1) if home else None,
         "paths": {"index_home": str(home) if home else None, "cwd_writable": os.access(".", os.W_OK)},
         "profile": pick_profile(cpus, ram["free_gb"]),
-        "unavailable": unavailable(tools, network),
+        "speech_models": models,
+        "unavailable": unavailable(tools, network, models),
     }
     if sys.version_info < (3, 10):
         data["ok"] = False

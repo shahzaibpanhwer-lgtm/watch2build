@@ -1,8 +1,8 @@
 # Requirements status
 
-Updated after M1, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+Updated after M2, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
 
-Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed.
+Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
 ## Owner-approved changes to the SRS
 
@@ -21,6 +21,25 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | iOS | not tested | not tested | not tested | not tested |
 | Android | not tested | not tested | not tested | not tested |
 
+## M2 measurements (2 CPU cores, `small` model, FLEURS read-speech clips)
+
+| Language | Words wrong | Time per second of speech |
+|---|---|---|
+| English, 7 clips | about 5% | 0.37 s |
+| Urdu, 7 clips, language given | about 35% | not measured end to end |
+| Hindi, 7 clips, language given | about 49% | 0.61 s |
+
+- Whisper labelled all 7 Urdu clips as Hindi. Without `--languages`, results say "Hindi or Urdu".
+- Peak memory about 1 GB.
+- These are small samples of people reading aloud, not mixed-language tutorials.
+
+| Test | Result |
+|---|---|
+| T1 silent | pass: 0 segments |
+| T2 music | pass on generated music and noise; real recorded music and singing not tested |
+| T6 Urdu + English | partial: passes when the language changes at a pause; mixing inside a sentence needs a real clip |
+| T7 Hindi + English | partial: same as T6 |
+
 ## Requirements
 
 | ID | Status | Notes |
@@ -29,8 +48,8 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | PR-02 | done | `build_zip.py` refuses other keys; tested |
 | PR-03 | done | Tested from an unrelated folder with a space in its name |
 | PR-04 | done | `doctor.py`. Tested on Linux only; macOS and Windows code is untested |
-| PR-05 | partial | Budget and resume work for stages and downloads. Hashing a file is not interruptible |
-| PR-06 | partial | Profile picked for 2 CPU / 4 GB; no heavy work to measure yet |
+| PR-05 | partial | Stages, downloads and the model download stop on budget and resume. Hashing a file and the loudness check used without a model are not interruptible |
+| PR-06 | partial | Speech measured on 2 cores, about 1 GB; viewing comes in M3 |
 | PR-07 | done | One sentence, asks for the file, stops after 3 attempts without progress |
 | PR-08 | not started |  |
 | PR-09 | not started |  |
@@ -39,13 +58,13 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | FR-02 | done | T13 passes: corrupt, cut-off, audio-only and silent files. Checked by content |
 | FR-03 | done | T12 passes. Rotation, variable frame rate, spaces, quotes and Unicode tested |
 | FR-04 | not started |  |
-| FR-05 | not started |  |
-| FR-06 | not started |  |
-| FR-07 | not started |  |
-| FR-08 | not started |  |
-| FR-09 | not started |  |
-| FR-10 | not started |  |
-| FR-11 | not started |  |
+| FR-05 | done | Order tested. Captions were tested on a local page, not a real video site |
+| FR-06 | done | Tracks in another language, translated tracks and tracks where the spoken language is unknown are not used, and a note says so |
+| FR-07 | partial | Language is chosen per window of up to 25 s, split at pauses, not per word. Real mixed speech not tested |
+| FR-08 | partial | Never translated. Answer language comes in M5 |
+| FR-09 | done | Silero voice detection first; without it, only total silence is recognised |
+| FR-10 | partial | Confidence and flags stored. The rule that flagged text cannot support a claim alone comes in M5 |
+| FR-11 | not started | Needs OCR words, so moved to M4 |
 | FR-12 | not started |  |
 | FR-13 | not started |  |
 | FR-14 | not started |  |
@@ -70,17 +89,17 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | FR-33 | not started |  |
 | FR-34 | done | `list`, `delete <id>`, `delete --all` |
 | NFR-01 | not started |  |
-| NFR-02 | not started |  |
+| NFR-02 | partial | 0.37 (English) and 0.61 (Hindi) of the speech length on 2 cores; long videos not measured |
 | NFR-03 | not started |  |
-| NFR-04 | not started |  |
+| NFR-04 | partial | Speech peaks at about 1 GB; viewing not built yet |
 | NFR-05 | not started |  |
 | SEC-01 | partial | Rule is in SKILL.md; T10 not run |
 | SEC-02 | done | No shell use; a test scans every script |
 | SEC-03 | done | Every yt-dlp connection goes through a local checking proxy, redirects included. Limit: behind another proxy that resolves names itself, only the name and literal addresses can be checked |
 | SEC-04 | done | yt-dlp config files and browser cookies are off. A supplied cookie file is copied, never changed |
 | SEC-05 | not started |  |
-| SEC-06 | partial | yt-dlp pinned in `requirements.txt`; speech packages come in M2 |
-| PRV-01 | not started |  |
+| SEC-06 | done | Packages pinned; models pinned by revision and SHA-256. Nothing is installed or downloaded without its own command. SKILL.md must tell Claude to ask first (M5) |
+| PRV-01 | partial | Speech is processed locally; OCR and viewing not built yet |
 | PRV-02 | not started |  |
 | PRV-03 | not started |  |
 | PRV-04 | done | Downloads are deleted when processing finishes, unless `--keep-video`. A user's file is never deleted |

@@ -1,5 +1,6 @@
 """vidsense entry point. Short JSON goes to stdout, logs to stderr."""
 import argparse
+import re
 import hashlib
 import json
 import os
@@ -12,13 +13,19 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # the skill folder may be read-only
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import captions  # noqa: E402
 import doctor  # noqa: E402
 import fetch  # noqa: E402
 import index_store as store  # noqa: E402
 import ingest  # noqa: E402
+import speech  # noqa: E402
 
 DONE, BAD_INPUT, MISSING_TOOL, NETWORK, PARTIAL = 0, 2, 3, 4, 5
-STAGES = [store.Stage("metadata", ingest.metadata)]
+STAGES = [
+    store.Stage("metadata", ingest.metadata),
+    store.Stage("voice", speech.voice, uses=("speech_model", "subtitles"), needs=("metadata",)),
+    store.Stage("speech", speech.speech, uses=("languages",), needs=("voice",)),
+]
 MAX_STALLED = 2  # download attempts in a row that may end with no new data
 
 
@@ -50,6 +57,22 @@ def partial(id_, message):
                      "next": f'"{sys.executable}" "{script}" resume {id_}'}
 
 
+def configure(home, manifest, args):
+    """Apply the speech options to an index. Without new options, a good result is never redone."""
+    settings, folder = manifest["settings"], home / manifest["id"]
+    if args.languages:
+        settings["languages"] = args.languages
+    if args.subtitles:
+        data = Path(args.subtitles).read_bytes()
+        (folder / "captions").mkdir(parents=True, exist_ok=True)
+        (folder / "captions" / "user.txt").write_bytes(data)
+        settings["subtitles"] = hashlib.sha256(data).hexdigest()[:12]
+    done = manifest.get("speech", {})
+    if "speech_model" not in settings or done.get("status") == "unavailable" or done.get("source") == "auto":
+        want = doctor.pick_profile(doctor.cpu_count(), doctor.ram_gb()["free_gb"])["speech_model"]
+        settings["speech_model"] = speech.available(home, want)
+
+
 def process(home, manifest, video, deadline):
     """Run the missing stages for one index."""
     if store.pending(manifest, STAGES):
@@ -67,7 +90,8 @@ def process(home, manifest, video, deadline):
         for f in (home / manifest["id"]).glob("video.*"):  # only ever our own download
             f.unlink()
     return DONE, {"ok": True, "status": "done", "id": manifest["id"], "source": manifest["source"],
-                  "media": manifest["media"], "warnings": manifest["warnings"], "reused": reused,
+                  "media": manifest["media"], "warnings": manifest["warnings"],
+                  "speech": manifest["speech"], "reused": reused,
                   "index": str(home / manifest["id"])}
 
 
@@ -86,6 +110,7 @@ def run_file(home, path, args, deadline):
         manifest = store.new(sha, {}, {})
     if manifest["source"].get("type") != "url":
         manifest["source"] = {"type": "file", "path": str(path.resolve()), "name": path.name}
+    configure(home, manifest, args)
     store.save(home, manifest)
     return process(home, manifest, path, deadline)
 
@@ -102,6 +127,8 @@ def run_url(home, url, args, deadline):
         raise Stop(BAD_INPUT, str(e)) from None
     url = fetch.canonical(url)
     known = store.find_url(home, url=url)
+    if known:
+        configure(home, known, args)
     if known and (not store.pending(known, STAGES) or own_video(home, known)):
         return process(home, known, own_video(home, known), deadline)
     if not fetch.ytdlp_command():
@@ -129,6 +156,7 @@ def run_url(home, url, args, deadline):
         if status == "failed":
             shutil.rmtree(folder)
             raise Stop(NETWORK, result)
+        fetch.get_captions(folder, result, deadline, args.cookies)
         state["info"] = result
         store.write_json(state_file, state)
 
@@ -143,6 +171,9 @@ def run_url(home, url, args, deadline):
     manifest = store.load(home, info["sha256"][:16]) or store.new(info["sha256"], {}, {})
     manifest["source"] = {"type": "url", "url": url, "job": job, **state["info"]}
     manifest["settings"]["keep_video"] = state["keep_video"]
+    if (folder / "captions").is_dir():
+        shutil.copytree(folder / "captions", home / manifest["id"] / "captions", dirs_exist_ok=True)
+    configure(home, manifest, args)
     store.save(home, manifest)
     kept = home / manifest["id"] / video.name
     os.replace(video, kept)
@@ -150,8 +181,36 @@ def run_url(home, url, args, deadline):
     return process(home, manifest, kept, deadline)
 
 
+def check_speech_options(args):
+    if args.languages:
+        args.languages = [x.strip().lower() for x in args.languages.split(",")]
+        if not all(re.fullmatch(r"[a-z]{2,3}", x) for x in args.languages):
+            raise Stop(BAD_INPUT, "--languages needs short codes, for example ur,en.")
+    if args.subtitles:
+        if not Path(args.subtitles).is_file():
+            raise Stop(BAD_INPUT, "The subtitle file was not found.")
+        if not captions.parse(captions.decode(Path(args.subtitles).read_bytes())):
+            raise Stop(BAD_INPUT, "No subtitles were found in this file. Use SRT or WebVTT.")
+
+
+def cmd_get_model(args):
+    home = need_home()
+    if not speech.installed():
+        raise Stop(MISSING_TOOL, f'faster-whisper is not installed. Install it with: "{sys.executable}" -m pip install -r '
+                   f'"{Path(__file__).resolve().parent.parent / "requirements.txt"}"')
+    name = args.name or doctor.pick_profile(doctor.cpu_count(), doctor.ram_gb()["free_gb"])["speech_model"]
+    try:
+        finished = speech.get_model(home, name, time.monotonic() + args.time_budget)
+    except speech.ModelError as e:
+        raise Stop(NETWORK, str(e)) from None
+    if not finished:
+        return PARTIAL, {"ok": True, "status": "partial", "message": "Time budget reached. Run get-model again to continue."}
+    return DONE, {"ok": True, "status": "done", "model": name}
+
+
 def cmd_run(args):
     home, deadline = need_home(), time.monotonic() + args.time_budget
+    check_speech_options(args)
     if args.cookies and not Path(args.cookies).is_file():
         raise Stop(BAD_INPUT, "The cookie file was not found.")
     if "://" in args.input or args.input.startswith("ytsearch"):
@@ -161,6 +220,7 @@ def cmd_run(args):
 
 def cmd_resume(args):
     home, deadline = need_home(), time.monotonic() + args.time_budget
+    check_speech_options(args)
     if store.JOB.fullmatch(args.id):
         state_file = home / args.id / "job.json"
         if state_file.exists():
@@ -174,6 +234,7 @@ def cmd_resume(args):
     if source["type"] == "url":
         return run_url(home, source["url"], args, deadline)
     video = Path(source["path"])
+    configure(home, manifest, args)
     # The path may hold a different video by now.
     if store.pending(manifest, STAGES) and video.is_file() and ingest.sha256(video) != manifest["sha256"]:
         raise Stop(BAD_INPUT, "The video file has changed since this index was started. Run the command on it again.")
@@ -240,6 +301,11 @@ def execute(argv=None):
         p.add_argument("--time-budget", type=float, default=90, metavar="SECONDS")
         p.add_argument("--cookies", metavar="FILE", help="cookie file for a site you have access to")
         p.add_argument("--keep-video", action="store_true", help="keep a downloaded video after processing")
+        p.add_argument("--languages", metavar="CODES", help="languages spoken in the video, for example ur,en")
+        p.add_argument("--subtitles", metavar="FILE", help="your own SRT or WebVTT file, used instead of transcription")
+    p = command("get-model", cmd_get_model, "download the speech model (small: 485 MB, base: 148 MB)")
+    p.add_argument("name", nargs="?", choices=list(speech.MODELS))
+    p.add_argument("--time-budget", type=float, default=90, metavar="SECONDS")
     command("list", cmd_list, "show saved indexes and disk use")
     p = command("delete", cmd_delete, "delete saved indexes; never deletes your own videos")
     p.add_argument("id", nargs="?")

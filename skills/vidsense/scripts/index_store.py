@@ -133,7 +133,7 @@ def run_stages(home, manifest, stages, deadline, video=None):
 
     At least one step runs per call, so repeated calls always get further.
     """
-    ctx = {"dir": home / manifest["id"], "manifest": manifest, "video": video}
+    ctx = {"home": home, "dir": home / manifest["id"], "manifest": manifest, "video": video}
     todo, keys = pending(manifest, stages), {}
     for s in stages:
         keys[s.name] = stage_key(s, manifest["settings"], keys)
