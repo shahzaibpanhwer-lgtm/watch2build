@@ -26,7 +26,7 @@ Give, after the key points:
 |---|---|
 | `verified` | Every line shown was read from the video and checked |
 | `unchecked` | Nobody has looked at it yet. Do steps 2 to 4 first |
-| `partial` | Some lines are missing or unclear. Name them |
+| `partial` | Some lines are missing or unclear, or the file goes on after the last line shown. Name them |
 | `unreadable` | Too unclear to use |
 
 - `lines` are the numbers in the finished file. `numbers_on_screen` is there when the picture shows other numbers, because lines were added above later.

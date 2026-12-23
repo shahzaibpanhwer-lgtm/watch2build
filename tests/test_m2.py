@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_m0 import FFMPEG, make_clip  # noqa: E402
 from test_m1 import ALL, Home, Site  # noqa: E402
@@ -139,7 +141,7 @@ class SpeechStage(Home):
         self.engine = FakeEngine(script or [])
         with mock.patch.object(speech, "available", lambda home, want=None: "small" if script is not None else "none"), \
                 mock.patch.object(speech, "load_engine", lambda home, name: self.engine), \
-                mock.patch.object(speech, "read_audio", lambda *a: [0.0]), \
+                mock.patch.object(speech, "read_audio", lambda *a: numpy.ones(1, "float32")), \
                 mock.patch.object(speech, "find_voice", lambda audio: [list(r) for r in regions]):
             return vidsense.execute([command, str(target or self.clip), *map(str, args)])
 
@@ -201,7 +203,7 @@ class SpeechStage(Home):
         self.engine = FakeEngine(self.TWO)
         with mock.patch.object(speech, "available", lambda home, want=None: want), \
                 mock.patch.object(speech, "load_engine", lambda home, name: self.engine), \
-                mock.patch.object(speech, "read_audio", lambda *a: [0.0]), \
+                mock.patch.object(speech, "read_audio", lambda *a: numpy.ones(1, "float32")), \
                 mock.patch.object(speech, "find_voice", lambda audio: [[0, .3], [5, 5.4]]):
             out = vidsense.execute(["run", str(self.clip), "--speech-model", "turbo"])[1]
         self.assertEqual((out["id"], out["speech"]["model"], out["reused"]), (first["id"], "turbo", ["metadata", "scan", "text", "code"]))
@@ -310,6 +312,16 @@ class RealVoiceDetection(Home):
             p = self.dir / "m.wav"
             subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", src, "-t", "20", str(p)], check=True)
             self.assertEqual(speech.find_voice(speech.read_audio(p, 0, 20)), [], src)
+
+    def test_silence_is_not_the_same_as_sounds_without_a_voice(self):
+        for src, wanted in (("anullsrc", "silent"), ("sine=440", "other sounds")):
+            make_clip(self.dir / "s.mp4", args=["-f", "lavfi", "-i", src, "-shortest"])
+            manifest = {"media": {"has_audio": True, "duration_s": 1}, "settings": {"speech_model": "small"}, "source": {}, "stages": {}}
+            ctx, progress = {"video": self.dir / "s.mp4", "dir": self.dir, "manifest": manifest}, {}
+            list(speech.voice(ctx, progress))
+            manifest["stages"]["voice"] = {"progress": progress}
+            list(speech.speech(ctx, {}))
+            self.assertIn(wanted, manifest["speech"]["reason"])
 
 
 @unittest.skipUnless(FFMPEG and REAL and speech.installed(), "VIDSENSE_TEST_SPEECH not set")

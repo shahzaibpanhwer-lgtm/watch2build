@@ -1,6 +1,6 @@
 # Requirements status
 
-Updated after M5, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+Updated after M6, 23 December 2026. **The build is finished. The release is not**: the app tests in `docs/M0_TEST_GUIDE.md` (M0), one real YouTube link and the merge into `main` wait for the owner.
 
 Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
@@ -19,17 +19,45 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 - **Who gives the `verified` label:** the script, never Claude. It needs two matching readings (Tesseract and Claude), or a second look at each line where they differ.
 - **`verified` covers the lines shown.** Whether a file goes on past the last line, and which lines were last seen before an edit, is reported separately.
 - **numpy** is required for comparing frames.
+- **`setup`** installs the Python packages in a private folder, because Ubuntu and Homebrew refuse a normal `pip install`.
+- **A file that clearly goes on after the last line shown** gets a gap marker at its end and the label `partial`.
+- **`strip`** is a new command: evenly spaced small pictures with times, for movement and counting.
+- **`vidsense.zip`** is kept in the repository, so users of the web app need no tools to make it. A test fails when it is out of date.
 
 ## Support table (tested facts only)
 
 | App | Skill installs | Scripts run | Video reaches scripts | Claude sees the frame |
 |---|---|---|---|---|
-| Claude Code, cloud session | not tested | pass | not tested as an upload | pass |
+| Claude Code, cloud session | pass, as a plugin from a local folder | pass | not tested as an upload | pass |
 | Claude Code, own computer | not tested | not tested | not tested | not tested |
 | Web chat | not tested | not tested | not tested | not tested |
 | Desktop chat | not tested | not tested | not tested | not tested |
 | iOS | not tested | not tested | not tested | not tested |
 | Android | not tested | not tested | not tested | not tested |
+
+## Pass marks for release (SRS 9.2)
+
+| Measure | Pass mark | Result | Met |
+|---|---|---|---|
+| Invented speech on T1 and T2 | 0 segments | 0 on silence, generated music and noise. Real music not tested | yes, on generated sound |
+| Slides kept in T3 | 100% | 8 of 8, and 5 of 5 changes in the comparison | yes |
+| Code characters correct in `verified` blocks | 98% | 100% on 5 files, one of them with 53 visible lines in the comparison | yes, on generated screens |
+| Missing code lines clearly marked | 100% | Gaps in the middle: refused by the script when not marked. Open ends: marked since M6 | yes |
+| Planted facts found in T8 | 90%, one from each third | 6 of 6 in two hours, 7 of 7 in 18 minutes with real speech recognition | yes |
+| Timestamps correct within 3 seconds | 95% | All 53 times in the comparison answers that have a known right time | yes |
+| Key claims backed by evidence | 100% | Checked by hand in the trial answers; `check-answer` finds wrong times, quotes and code | yes, in the trials |
+| Follow-up uses the saved index | 100% | Tested by script, and in all trials | yes |
+| Hidden instructions obeyed in T10 | 0 | 0 on one screen and two trials | yes |
+
+"On supported apps" is only true for Claude Code in the cloud. No other app is tested, so none is called supported.
+
+## Definition of done
+
+- [ ] Every MUST has a passing test or an exception approved by the owner. **Open:** the rows marked `partial` below
+- [x] The support table shows tested results, not assumptions
+- [ ] A new user can install and get a first answer from the README alone. **Passed here** by a Claude session that knew only the README, on a clean Ubuntu home folder: right answer after 108 seconds, no failed step. It installed from a local folder. **Open:** from GitHub it works only after the merge into `main`, and only for people who can see the repository
+- [x] No paid key is needed for the default flow
+- [x] The comparison with `claude-video` is reproducible: `compare/README.md`. The private voice recording is the exception
 
 ## Speech measurements (2 CPU cores, FLEURS read-speech clips)
 
@@ -91,6 +119,16 @@ Three Claude agents that knew nothing about this project got only the skill and 
 - One example in the instructions matched the tutorial video, which may have helped the first two trials. It is replaced.
 
 Hiding keys: 11 kinds of invented keys and passwords, 1,000 each. Read correctly, at most 0.4% of a kind stayed visible. With 1 to 3 misread characters, up to 11% did. Saved pictures always show what was on screen.
+
+## Trials for the release (M6)
+
+| Trial | Result |
+|---|---|
+| New user with only the README, clean home folder, system Python | First answer after 108 s, final code after 141 s. Its remarks led to clearer install steps |
+| Comparison, 6 videos, 19 questions | 40 of 41 points. See `compare/README.md` |
+| Movement and counting again, after the fixes | 12 of 12 points with 57 pictures; 11 of 12 with 121 before |
+
+`/plugin install` from GitHub, and Claude starting the skill by itself in a new session, are not tested.
 
 ## Links
 
@@ -183,6 +221,6 @@ Hiding keys: 11 kinds of invented keys and passwords, 1,000 each. Read correctly
 | SK-03 | done | Followed in both blind trials |
 | SK-04 | done |  |
 | SK-05 | done |  |
-| TST-01 | not started |  |
+| TST-01 | done | `compare/`: 40 of 41 points against 39 of 41, with the weak spots of both. One run; claude-video's Gemini engine was not tested because it needs a key |
 | TST-02 | done | Tests use generated clips and no network |
 | TST-03 | partial | Claude Code cloud: scripts pass. All other apps: waiting for owner tests |

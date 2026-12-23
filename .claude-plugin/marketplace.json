@@ -1,0 +1,12 @@
+{
+  "name": "watch2build",
+  "description": "The vidsense skill: Claude watches a video and explains it with evidence.",
+  "owner": {"name": "shahzaib panhwer"},
+  "plugins": [
+    {
+      "name": "vidsense",
+      "source": "./",
+      "description": "Understand a video from a file, path or URL, with timestamps, on-screen code and follow-up questions."
+    }
+  ]
+}

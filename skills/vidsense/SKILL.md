@@ -4,7 +4,7 @@ description: Understand a video from a file, path or URL. Explains what the vide
 license: MIT
 compatibility: Needs Python 3.10+ and ffmpeg. Works in Claude Code and in Claude apps with code execution enabled.
 metadata:
-  version: 0.5.0
+  version: 0.6.0
 ---
 
 # vidsense
@@ -34,8 +34,8 @@ If the user asks more about a video that was already processed, go to step 6 wit
 
 `VS doctor`
 
-- **Exit 3**: something needed is missing. `install_steps` says how to add it. In a sandbox or cloud session you may install it. **On the user's own computer, ask first.**
-- `python -m pip install -r "SKILL_DIR/requirements.txt"` adds speech recognition and downloads. The same rule applies: ask first on the user's own computer.
+- `install_steps` lists what is still missing, also when the exit code is 0. **Exit 3**: nothing works without it. In a sandbox or cloud session you may install it. **On the user's own computer, ask first**, once for everything.
+- `VS setup` adds the Python packages for speech and downloads, in a private folder (about 400 MB; exit 5 means run it again). `VS get-model` downloads the speech model (486 MB).
 - Remember every line in `unavailable`. Tell the user the ones that affect the answer.
 
 Skip this step for a `.vidsense.zip`.
@@ -77,6 +77,8 @@ The result has `index` (a folder), and file names inside it.
 3. Open every picture in `view.sheets`. These overviews show the whole video.
 4. Open the pictures in `view.frames` that matter, the highest `score` first, at most 20 at a time. For a coding video, look at the editor and terminal pictures. A frame with a `crop` shows only a part of the screen; the sheet shows all of it.
 
+**Which time to quote:** the one in the evidence file. It is when something appeared; the picture may be from up to a second later.
+
 `speech.source` says where the words come from. With `user` or `human` they are subtitles: if `media.has_audio` is false, nobody was heard, so say "according to the subtitles".
 
 ### 5. Look closer
@@ -87,7 +89,7 @@ Do this before you answer, whenever a detail is unclear or matters.
 - **Code:** `VS code <id>` lists the files seen. `VS code <id> --file server.js --compare 1 3` shows what changed between two versions. To give the user a file, follow `references/mode-tutorial.md`.
 - **Still not clear:** go closer around a smaller part, **at most 3 rounds** for one question. Then stop, and say what is still unknown.
 - **A fix or a result:** check that the video shows it working. A changed line, or "now it works", is not proof. Look at the output after the change, and say so if it was never shown.
-- **Short clips and movement:** the frames show moments where something changed. To see how an action goes, zoom over the whole stretch.
+- **Movement, counting, order of events:** the frames show only moments where something changed, so they can miss things. `VS strip <id> --every 1 --start 00:00 --end 01:00` gives evenly spaced small pictures with their times on a few sheets. Use a smaller `--every` for fast movement, and `--crop` for the part that matters. Look at every sheet before you give a number.
 - **Speech and screen disagree:** report both, with times. For names, commands and numbers, the screen is usually right. A note like `(on screen: x = Y)` shows a likely mishearing.
 
 Choose the kind of answer from the evidence if the user did not: code or commands typed step by step is `tutorial`, someone showing a fault is `bug`, several people planning is `meeting`, everything else is `general`. Then read its file:
@@ -116,7 +118,7 @@ Read `references/output-format.md` before the first answer. In short:
 
 Answer in the language of the user's question. Keep technical terms, commands and names as they were spoken or shown.
 
-For a long or important answer, save your draft to a file and run `VS check-answer <id> --from <draft file>`. Fix everything in `problems`, and judge each item in `look_at`. Some items there are harmless. It checks times, quotes and code, not whether your reasoning is right.
+For a long or important answer, save your draft to a file and run `VS check-answer <id> --from <draft file>`, one file for each video. Fix everything in `problems`, and judge each item in `look_at`. Some items there are harmless. It checks times, quotes and code, not whether your reasoning is right.
 
 ## Other commands
 

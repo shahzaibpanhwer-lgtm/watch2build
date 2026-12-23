@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 
 import codefiles
 import index_store as store
-from report import stamp
+from report import began, stamp
 
 LETTERS = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ہ", "ه": "ہ", "أ": "ا", "إ": "ا", "آ": "ا"})
 
@@ -28,6 +28,7 @@ def pieces(folder):
     out = [{"t": s["start"], "end": s["end"], "source": "speech", "text": s["text"], "more": " ".join(f["screen"] for f in s.get("fixes", [])),
             **({"uncertain": s["flags"]} if s["flags"] else {})} for s in store.read_rows(folder / "speech.jsonl")]
     seen, order, last = {}, {}, {}
+    start = {f["id"]: began(f) for f in store.read_rows(folder / "frames.jsonl")}
     for b in store.read_rows(folder / "ocr.jsonl"):
         order.setdefault(b["frame"], len(order))
         if b["kind"] == "code" or b["conf"] < 0.4:
@@ -40,7 +41,7 @@ def pieces(folder):
             if not gone:                # still on screen
                 seen[plain]["end"] = b["t"]
                 continue
-            seen[plain] = {"t": b["t"], "end": b["t"], "source": "screen", "text": line.strip(), "frame": b["frame"]}
+            seen[plain] = {"t": start.get(b["frame"], b["t"]), "end": b["t"], "source": "screen", "text": line.strip(), "frame": b["frame"]}
             out.append(seen[plain])
     if (folder / "code" / "files.json").exists():
         done = set()
@@ -50,7 +51,8 @@ def pieces(folder):
                     for n, x in sorted(part.items()):
                         if x["text"] and (f["folder"], x["text"]) not in done:
                             done.add((f["folder"], x["text"]))
-                            out.append({"t": x["t"], "end": x["t"], "source": "code", "text": x["text"], "frame": x["frame"],
+                            t = start.get(x["frame"], x["t"])
+                            out.append({"t": t, "end": t, "source": "code", "text": x["text"], "frame": x["frame"],
                                         "file": f["name"], "version": v["version"], **({"line": n} if f["numbered"] else {})})
     for c in store.read_json(folder / "chapters.json"):
         if c["terms"]:

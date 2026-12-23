@@ -3,6 +3,7 @@ import argparse
 import re
 import hashlib
 import json
+import math
 import importlib.util
 import os
 import shutil
@@ -26,6 +27,7 @@ import redact  # noqa: E402
 import report  # noqa: E402
 import scan  # noqa: E402
 import search  # noqa: E402
+import setup_env  # noqa: E402
 import speech  # noqa: E402
 import verify  # noqa: E402
 import zoom  # noqa: E402
@@ -43,6 +45,7 @@ STAGES = [
     store.Stage("evidence", report.build, needs=("map",)),
 ]
 MODES = ("auto", "tutorial", "bug", "meeting", "general")
+STRIP_SHEETS = 8  # most sheets from one strip command
 KEEP_HOURS = 24  # how long a downloaded video stays for closer looks
 MAX_STALLED = 2  # download attempts in a row that may end with no new data
 
@@ -62,13 +65,17 @@ def need_home():
     return home
 
 
+def setup_line():
+    return f'"{sys.executable}" "{Path(__file__).resolve()}" setup'
+
+
 def need_media_tools():
     missing = [t for t in ("ffmpeg", "ffprobe") if not shutil.which(t)]
     if missing:
         raise Stop(MISSING_TOOL, f"{' and '.join(missing)} missing. Install ffmpeg: "
                    + doctor.INSTALL.get(doctor.platform.system(), "see https://ffmpeg.org/download.html"))
     if not importlib.util.find_spec("numpy"):
-        raise Stop(MISSING_TOOL, f'The Python package numpy is missing. Install it with: "{sys.executable}" -m pip install numpy')
+        raise Stop(MISSING_TOOL, f"The Python packages are missing. Install them with: {setup_line()}")
 
 
 def clock(text):
@@ -316,11 +323,22 @@ def check_speech_options(args):
             raise Stop(BAD_INPUT, "No subtitles were found in this file. Use SRT or WebVTT.")
 
 
+def cmd_setup(args):
+    home = need_home()
+    try:
+        finished = setup_env.install(home, time.monotonic() + args.time_budget)
+    except setup_env.SetupError as e:
+        raise Stop(MISSING_TOOL, str(e)) from None
+    if not finished:
+        return PARTIAL, {"ok": True, "status": "partial", "message": "Time budget reached. Run setup again to continue."}
+    return DONE, {"ok": True, "status": "done", "folder": str(setup_env.paths(home)[0]),
+                  "message": "All commands use these packages from now on. Delete the folder to remove them."}
+
+
 def cmd_get_model(args):
     home = need_home()
     if not speech.installed():
-        raise Stop(MISSING_TOOL, f'faster-whisper is not installed. Install it with: "{sys.executable}" -m pip install -r '
-                   f'"{Path(__file__).resolve().parent.parent / "requirements.txt"}"')
+        raise Stop(MISSING_TOOL, f"faster-whisper is not installed. Install it with: {setup_line()}")
     name = args.name or doctor.pick_profile(doctor.cpu_count(), doctor.ram_gb()["free_gb"])["speech_model"]
     try:
         finished = speech.get_model(home, name, time.monotonic() + args.time_budget)
@@ -403,6 +421,49 @@ def spend(home, manifest, pictures):
     return manifest["view"]["tokens"] + manifest["zoom_tokens"]
 
 
+def crop_of(text, media):
+    if not text:
+        return None
+    if not re.fullmatch(r"\d+,\d+,\d+,\d+", text):
+        raise Stop(BAD_INPUT, "--crop needs x,y,width,height in pixels of the original video.")
+    crop = [int(x) for x in text.split(",")]
+    if min(crop[2:]) < 8 or crop[0] + crop[2] > media["width"] or crop[1] + crop[3] > media["height"]:
+        raise Stop(BAD_INPUT, f"The crop does not fit inside {media['width']}x{media['height']}.")
+    return crop
+
+
+def cmd_strip(args):
+    home = need_home()
+    need_media_tools()
+    manifest = store.load(home, args.id)
+    if not manifest or "view" not in manifest:
+        raise Stop(BAD_INPUT, "There is no finished index with this id. Use list to see them.")
+    media = manifest["media"]
+    length, crop = media["duration_s"], crop_of(args.crop, media)
+    start, end = clock(args.start or "0"), min(clock(args.end), length) if args.end else length
+    if start >= end:
+        raise Stop(BAD_INPUT, f"--start must be before --end, and the video is {scan.stamp(length)} long.")
+    if not 0.1 <= args.every <= 600:
+        raise Stop(BAD_INPUT, "--every must be 0.1 to 600 seconds.")
+    shape = zoom.layout(*(crop[2:] if crop else (media["width"], media["height"])))
+    if not shape:
+        raise Stop(BAD_INPUT, "This crop is too narrow for a sheet. Make it wider or higher.")
+    count, most = max(1, int((end - start) / args.every + 1e-6) + ((end - start) % args.every > 1e-6)), STRIP_SHEETS * shape[0] * shape[1]
+    if count > most:
+        raise Stop(BAD_INPUT, f"That is {count} pictures, and one call gives up to {most}. Use a shorter part, or --every "
+                   f"{math.ceil((end - start) / most * 10) / 10:g}.")
+    video = original(home, manifest)
+    limit = room_for(manifest, zoom.tokens(shape[0] * shape[2], shape[1] * shape[3]) * math.ceil(count / (shape[0] * shape[1])), args.budget)
+    times = [round(start + i * args.every, 2) for i in range(count)]
+    sheets = zoom.strip(video, home / manifest["id"], times, args.every, crop, shape)
+    if not sheets:
+        raise Stop(MISSING_EVIDENCE, "No picture could be read in this part.")
+    got = sum(s["pictures"] for s in sheets)
+    return DONE, {"ok": True, "id": args.id, "index": str(home / manifest["id"]), "every_s": args.every, "sheets": sheets,
+                  **({"note": f"There is no picture after {scan.stamp(times[got - 1])}."} if got < count else {}),
+                  "tokens_used": spend(home, manifest, sheets), "budget_tokens": limit}
+
+
 def cmd_zoom(args):
     home = need_home()
     need_media_tools()
@@ -411,17 +472,11 @@ def cmd_zoom(args):
         raise Stop(BAD_INPUT, "There is no finished index with this id. Use list to see them.")
     media = manifest["media"]
     at = clock(args.at)
+    crop = crop_of(args.crop, media)
     if at > media["duration_s"]:
         raise Stop(BAD_INPUT, f"The video is only {scan.stamp(media['duration_s'])} long.")
     if args.window < 0 or args.window > 60:
         raise Stop(BAD_INPUT, "--window must be 0 to 60 seconds.")
-    crop = None
-    if args.crop:
-        if not re.fullmatch(r"\d+,\d+,\d+,\d+", args.crop):
-            raise Stop(BAD_INPUT, "--crop needs x,y,width,height in pixels of the original video.")
-        crop = [int(x) for x in args.crop.split(",")]
-        if min(crop[2:]) < 8 or crop[0] + crop[2] > media["width"] or crop[1] + crop[3] > media["height"]:
-            raise Stop(BAD_INPUT, f"The crop does not fit inside {media['width']}x{media['height']}.")
     video = original(home, manifest)
     at = min(at, max(0, media["duration_s"] - 0.25))
     times = zoom.around(video, media, at, args.window, 0, media["duration_s"])
@@ -535,7 +590,7 @@ def compare_versions(home, manifest, file, args):
                   "tokens_used": used, "budget_tokens": limit}
 
 
-def limits_of(file, version):
+def limits_of(file, version, cut_off=False):
     """What the video leaves open about a version, for the answer to the user."""
     more, old, say = codefiles.may_continue(file, version), codefiles.older(file, version), []
     if old and file["numbered"]:
@@ -544,7 +599,8 @@ def limits_of(file, version):
     elif old:
         say.append("Some lines were last seen before the last edit in the video, so a later change to them would not be visible.")
     if more:
-        say.append(f"The file may go on after line {more}." if isinstance(more, int) and not isinstance(more, bool) else "The file may go on after the last line shown.")
+        where = f"after line {more}" if file["numbered"] else "after the last line shown"
+        say.append(f"The file goes on {where}, but the video never shows the rest, so the file does not run as it is." if cut_off else f"The file may go on {where}.")
     return {"may_continue_after": more, "last_seen_before_edit": old, "tell_the_user": say}
 
 
@@ -566,6 +622,7 @@ def cmd_save_code(args):
         raise Stop(BAD_INPUT, f"Lines {sorted(early)} were not sent for a second look yet. Run save-code without them first.")
     hide = redact.Lines()
     text = "\n".join(map(hide, source.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")))
+    text = codefiles.AFTER_LINE.sub("\n", text)
     try:
         differ = codefiles.check(version, file["numbered"], file["name"], text, sure | unsure)
     except codefiles.Refused as e:
@@ -604,7 +661,11 @@ def cmd_save_code(args):
                       "--confirm for lines you now see clearly, and --unsure for lines you still cannot read for certain.",
                       "tokens_used": used, "budget_tokens": limit}
     gaps = codefiles.gaps_of(version, file["numbered"])
-    label = "partial" if gaps or unsure or version["notes"] else "verified"
+    more = codefiles.may_continue(file, version)
+    cut_off = bool(more) and codefiles.cut_off(text, not gaps)     # certainly goes on, so the file itself must say it
+    if cut_off:
+        text = text.rstrip("\n") + "\n" + codefiles.after_mark(file["name"], more if file["numbered"] else None) + "\n"
+    label = "partial" if gaps or unsure or version["notes"] or cut_off else "verified"
     path, copy = codefiles.save(folder, file, version, text), None
     if args.to:
         copy = Path(args.to).expanduser()
@@ -621,7 +682,7 @@ def cmd_save_code(args):
         store.save(home, manifest)
     return DONE, {"ok": True, "status": "saved", "saved": str(path), "file": file["name"], "version": version["version"],
                   "label": label, "not_visible": gaps, "unsure": sorted(unsure), "second_look": sorted(sure),
-                  "copy": copy, "notes": version["notes"], **limits_of(file, version), "syntax": {"checked": False, "ok": None, "error": "Not checked, because lines are missing."} if gaps
+                  "copy": copy, "notes": version["notes"], **limits_of(file, version, cut_off), "syntax": {"checked": False, "ok": None, "error": "Not checked, because lines are missing."} if gaps or cut_off
                   else codefiles.syntax(file["name"], text)}
 
 
@@ -772,6 +833,13 @@ def execute(argv=None):
     p.add_argument("--window", type=float, default=5, metavar="SECONDS", help="how far to look before and after that moment (default 5)")
     p.add_argument("--crop", metavar="X,Y,W,H")
     p.add_argument("--budget", choices=list(zoom.BUDGETS), help="allow more image tokens than the run did")
+    p = command("strip", cmd_strip, "many small pictures at even steps on a few sheets, to follow movement or count things")
+    p.add_argument("id")
+    p.add_argument("--every", type=float, default=1, metavar="SECONDS", help="one picture every so many seconds (default 1, at least 0.1). One call gives about 100 pictures at most")
+    p.add_argument("--start", metavar="TIME")
+    p.add_argument("--end", metavar="TIME")
+    p.add_argument("--crop", metavar="X,Y,W,H")
+    p.add_argument("--budget", choices=list(zoom.BUDGETS), help="allow more image tokens than the run did")
     code = command("code", cmd_code, "list the code files in a video, or cut out one file for reading")
     keep = command("save-code", cmd_save_code, "check code read from the crops against a second reading, and save it")
     for p in (code, keep):
@@ -784,6 +852,8 @@ def execute(argv=None):
     keep.add_argument("--from", dest="from_", required=True, metavar="PATH", help="text file with the code as read from the crops")
     keep.add_argument("--confirm", metavar="LINES", help="lines checked in the second look, for example 4,17")
     keep.add_argument("--unsure", metavar="LINES", help="lines that stay uncertain; the label becomes partial")
+    command("setup", cmd_setup, "install the Python packages in a private folder").add_argument(
+        "--time-budget", type=float, default=90, metavar="SECONDS")
     p = command("get-model", cmd_get_model, "download the speech model (small: 486 MB, base: 148 MB, turbo: 1.6 GB)")
     p.add_argument("name", nargs="?", choices=list(speech.MODELS))
     p.add_argument("--time-budget", type=float, default=90, metavar="SECONDS")
@@ -833,6 +903,10 @@ def short_json(data):
 def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
+    setup_env.find_tesseract()
+    code = setup_env.switch(doctor.index_home(), sys.argv)
+    if code is not None:
+        return code
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # lets a running download stop cleanly
     code, data = execute()
     print(short_json(data))

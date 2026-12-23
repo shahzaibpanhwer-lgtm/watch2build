@@ -179,13 +179,16 @@ def stamp(t):
     return f"{m // 60}:{m % 60:02d}:{s:02d}" if m >= 60 else f"{m:02d}:{s:02d}"
 
 
-def draw_time(frame, t):
+def fine_stamp(t):
+    return stamp(t) if abs(t - round(t)) < 0.005 else f"{stamp(t)}.{int(round(t % 1, 2) * 100):02d}"
+
+
+def draw_time(frame, text):
     """A copy with the time in the corner. Done here because many ffmpeg builds cannot draw text."""
     import numpy
     out, (rows, w) = frame.copy(), frame.shape
     h = rows * 2 // 3
     dot = max(1, w // 200)
-    text = stamp(t)
     box = numpy.zeros((7, 4 * len(text) + 1), bool)
     for i, ch in enumerate(text):
         for r, bits in enumerate(FONT[ch]):
@@ -210,7 +213,7 @@ def cell_size(width, height, grid=3):
 def save_thumbs(frames, times, folder, names, size, cell):
     if not names:
         return
-    raw = b"".join(draw_time(f, t).tobytes() for f, t in zip(frames, times))
+    raw = b"".join(draw_time(f, stamp(t)).tobytes() for f, t in zip(frames, times))
     scratch = folder / "new-%03d.jpg"
     subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "%dx%d" % size,
                     "-r", "1", "-i", "pipe:0", "-vf", "scale=%d:%d" % cell, "-q:v", "3", as_input(scratch)],

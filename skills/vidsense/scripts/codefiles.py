@@ -17,6 +17,7 @@ import redact
 LABELS = ("verified", "partial", "unreadable")
 QUIET = 10          # seconds without an edit before the next edit starts a new version
 GAP = "[not visible in video]"
+AFTER_LINE = re.compile(r"\n[^\n]*" + re.escape(GAP) + r"\s*after\b[^\n]*\s*$", re.I)      # added by save-code at the end of a file
 GAP_LINE = re.compile(re.escape(GAP) + r"(?:\s*lines?\s*(\d+)(?:\s*-\s*(\d+))?)?", re.I)
 SLASH = "js jsx ts tsx mjs cjs java kt go rs c h cpp hpp cs swift php scss dart gradle json".split()
 ALIKE = str.maketrans({"l": "1", "I": "1", "|": "1", "i": "1", "O": "0", "o": "0", "Q": "0", "`": "'", "\"": "'", "°": "'",
@@ -481,6 +482,19 @@ def may_continue(file, version):
         if v["last"] == shown and v["box"][1] + v["box"][3] < floor - 1.5 * (v["box"][3] / (v["last"] - v["first"] + 1)):
             return None
     return last
+
+
+def cut_off(text, complete=True):
+    """True when the code clearly goes on after its last line: something was opened there and never filled or closed.
+    Brackets can only be counted when no line is missing in between."""
+    if text.rstrip().rsplit("\n", 1)[-1].lstrip().startswith(("#", "//", "*", "/*")):
+        return False
+    bare = re.sub(r"(\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*')|(?://|#).*", lambda m: "''" if m[1] else "", text).rstrip()
+    return bare[-1:] in tuple("{([,:=\\") or complete and any(bare.count(a) > bare.count(b) for a, b in ("{}", "()", "[]"))
+
+
+def after_mark(name, last):
+    return f"{comment(name)} {GAP} after " + (f"line {last}" if type(last) is int else "this line")
 
 
 def syntax(name, text):

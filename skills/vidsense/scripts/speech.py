@@ -92,6 +92,9 @@ def get_model(home, name, deadline):
 
 # --- audio and engine ---
 
+SILENT_DB = -60     # nobody hears anything below this
+
+
 def read_audio(path, start, length):
     """Mono 16 kHz samples. Silence is added if the audio starts later than the video."""
     import numpy
@@ -246,7 +249,7 @@ def voice(ctx, progress):
         log = run_tool([shutil.which("ffmpeg"), "-hide_banner", "-nostats", "-protocol_whitelist", "file", "-i",
                         as_input(ctx["video"]), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], timeout=600)[2]
         peak = re.search(r"max_volume: (-?[\d.]+|-inf) dB", log)
-        progress["silent"] = bool(peak) and float(peak[1]) < -60
+        progress["silent"] = bool(peak) and float(peak[1]) < SILENT_DB
         yield "done"
         return
     start, end = manifest["settings"].get("range") or (0, manifest["media"]["duration_s"] or CHUNK)
@@ -254,6 +257,7 @@ def voice(ctx, progress):
     while (at := progress.get("at", start)) < end:
         audio = read_audio(ctx["video"], at, min(CHUNK, end - at))
         regions += [[round(a + at, 2), round(b + at, 2)] for a, b in find_voice(audio)]
+        progress["loudest"] = max(progress.get("loudest", 0), float(abs(audio).max()) if len(audio) else 0)
         progress["at"] = at + CHUNK
         yield "done" if progress["at"] >= end else None
 
@@ -307,7 +311,9 @@ def speech(ctx, progress):
                                   ("Download the speech model with get-model, then run this video again."
                                    if importlib.util.find_spec("faster_whisper") else "faster-whisper is not installed. See doctor."), notes), [])
     elif not found["regions"]:
-        yield finish(_summary(NONE, None, [], "No voice was detected in the audio.", notes), [])
+        silent = 0 <= found.get("loudest", 1) < 10 ** (SILENT_DB / 20)
+        yield finish(_summary(NONE, None, [], "The audio is silent." if silent else
+                              "No voice was detected in the audio. There are other sounds, which these scripts cannot name.", notes), [])
     else:
         todo, engine = windows(found["regions"]), None
         rows = store.read_rows(folder / "speech.jsonl", progress.get("rows", 0))

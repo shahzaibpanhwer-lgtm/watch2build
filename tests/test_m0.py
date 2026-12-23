@@ -58,7 +58,7 @@ class Doctor(Temp):
         with mock.patch.object(doctor.shutil, "which", return_value=None):
             data = doctor.run(offline=True)
         self.assertFalse(data["ok"])
-        self.assertIn("ffmpeg", data["install_steps"])
+        self.assertIn("ffmpeg", data["install_steps"][0])
         self.assertTrue(any("ffmpeg" in u for u in data["unavailable"]))
 
     def test_unavailable_features_are_named(self):

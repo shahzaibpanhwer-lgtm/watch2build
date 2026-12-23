@@ -37,6 +37,13 @@ def fresh_lines(text, before):
     return [re.sub(r"\s{2,}", " ", x.strip()) for x in text.split("\n") if len(alike(x)) >= 2 and alike(x) not in before]
 
 
+def began(row):
+    """When a picture appeared. Pictures are kept once they are still, about a second later. After slow changes such as
+    typing, only the later time is certain."""
+    since = row.get("since", row["t"])
+    return since if 0 <= row["t"] - since <= 1.5 else row["t"]
+
+
 def shown(frames, ocr):
     """One entry per picture with new text: (time, line)."""
     blocks, out, before = {}, [], []
@@ -60,7 +67,7 @@ def shown(frames, ocr):
                 text = " / ".join(new)
                 parts.append((b["kind"] + ": " if b["kind"] == "terminal" else "") + (text if len(text) < 700 else text[:700] + " ..."))
         if parts:
-            out.append((f["t"], f"[{stamp(f['t'])}] SCREEN ({f.get('kind', 'picture')}, {f['id']}): " + " | ".join(parts)))
+            out.append((began(f), f"[{stamp(began(f))}] SCREEN ({f.get('kind', 'picture')}, {f['id']}): " + " | ".join(parts)))
         before = now or before
     return out
 

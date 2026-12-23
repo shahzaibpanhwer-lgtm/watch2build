@@ -188,7 +188,9 @@ def run(offline=False):
     tools, network, ram, cpus = check_tools(), check_network(offline), ram_gb(), cpu_count()
     home = index_home()
     models = [m for m in speech.MODELS if home and speech.model_ready(home, m)]
-    ok = tools["ffmpeg"]["ok"] and tools["ffprobe"]["ok"]
+    media = tools["ffmpeg"]["ok"] and tools["ffprobe"]["ok"]
+    packages = all(tools[t]["ok"] for t in ("numpy", "yt-dlp", "faster-whisper"))
+    ok = media and tools["numpy"]["ok"]
     data = {
         "ok": ok,
         "session": session_type(),
@@ -207,6 +209,12 @@ def run(offline=False):
     if sys.version_info < (3, 10):
         data["ok"] = False
         data["unavailable"].insert(0, "Python 3.10 or newer is required.")
-    if not ok:
-        data["install_steps"] = "Install ffmpeg: " + INSTALL.get(platform.system(), "see https://ffmpeg.org/download.html")
+    steps = [] if media else ["Install ffmpeg: " + INSTALL.get(platform.system(), "see https://ffmpeg.org/download.html")]
+    script = Path(__file__).resolve().parent / "vidsense.py"
+    if not packages:
+        steps.append(f'Install the Python packages: "{sys.executable}" "{script}" setup')
+    if home and not models:
+        steps.append(f'Download the speech model, needed for videos without subtitles: "{sys.executable}" "{script}" get-model')
+    if steps:
+        data["install_steps"] = steps
     return data

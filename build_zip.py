@@ -1,4 +1,4 @@
-"""Build dist/vidsense.zip for the Claude apps. Usage: python3 build_zip.py"""
+"""Build vidsense.zip for the Claude apps. Usage: python3 build_zip.py"""
 import re
 import zipfile
 from pathlib import Path
@@ -27,7 +27,7 @@ def check_skill(text):
         raise ValueError("SKILL.md must be under 500 lines")
 
 
-def build(out=ROOT / "dist" / "vidsense.zip"):
+def build(out=ROOT / "vidsense.zip"):
     check_skill((SKILL / "SKILL.md").read_text(encoding="utf-8"))
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

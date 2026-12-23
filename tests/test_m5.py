@@ -273,8 +273,15 @@ class Answers(Screens):
         if not saved["saved"]:
             asked = ",".join(str(d["line"]) for d in saved["differ"])
             saved = self.call("save-code", out["id"], "--file", name, "--from", self.write(lines), "--to", self.dir, "--confirm", asked)
-        self.assertEqual(Path(saved["copy"]).read_text().rstrip("\n").split("\n"), lines)
-        self.assertIsInstance(saved["tell_the_user"], list)
+        # The last line shown is `for ...:`, so the file certainly goes on. It must say so itself.
+        marked = [*lines, f"# [not visible in video] after line {len(lines)}"]
+        self.assertTrue(lines[-1].endswith(":"))
+        self.assertEqual(Path(saved["copy"]).read_text().rstrip("\n").split("\n"), marked)
+        self.assertEqual(saved["label"], "partial")
+        self.assertTrue(any("never shows the rest" in x for x in saved["tell_the_user"]))
+        asked = ",".join(str(n) for n in saved["second_look"]) or None
+        again = self.call("save-code", out["id"], "--file", name, "--from", self.write(marked), *(("--confirm", asked) if asked else ()))
+        self.assertEqual(Path(again["saved"]).read_text().rstrip("\n").split("\n"), marked)      # not added twice
 
     def test_mode_is_kept_and_changing_it_costs_nothing(self):
         out = self.index("--mode", "bug")

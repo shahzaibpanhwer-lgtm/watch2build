@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -111,10 +112,20 @@ def metadata(ctx, progress):
     if not info["duration_s"]:
         warnings.append("The video length is unknown.")
     elif info["duration_s"] > 3 and first_frame(ctx["video"], scratch, info["duration_s"] - 2):
-        warnings.append("The end of the video could not be read, so the file may be incomplete.")
+        end = last_picture(ctx["video"])
+        warnings.append("The end of the video could not be read, so the file may be incomplete." if end is None else
+                        f"The pictures stop at {int(end) // 60:02d}:{int(end) % 60:02d}, but the file is {info['duration_s']:.0f} seconds "
+                        "long. After that there is no picture, or the file is incomplete.")
     scratch.unlink(missing_ok=True)
     manifest["warnings"] = warnings
     yield "done"
+
+
+def last_picture(path):
+    """Time of the last picture in the file, or None."""
+    out = run_tool([shutil.which("ffprobe"), "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
+                    "-show_entries", "packet=pts_time", "-of", "csv=p=0", as_input(path)], timeout=60)[1]
+    return max((float(t) for t in out.replace(",", " ").split() if re.fullmatch(r"\d+(\.\d+)?", t)), default=None)
 
 
 def first_frame(path, out, at=0):

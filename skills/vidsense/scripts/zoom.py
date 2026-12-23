@@ -42,6 +42,69 @@ def grab(video, t, out, media, crop=None):
     return out.is_file()
 
 
+def layout(width, height):
+    """(columns, rows, cell width, cell height) of a sheet with 12 to 20 pictures, as large as every model can read."""
+    best = None
+    for cols in range(1, 11):
+        for rows in range(math.ceil(12 / cols), 20 // cols + 1):
+            w = min(width, 1568 // cols, int(1568 / rows * width / height)) // 2 * 2
+            while w > 16 and tokens(w * cols, max(2, round(w * height / width / 2) * 2) * rows) > 1568:
+                w -= 2
+            h = max(2, round(w * height / width / 2) * 2)
+            if w >= 16 and h * rows <= 1568 and (best is None or (w * h, cols * rows) > (best[2] * best[3], best[0] * best[1])):
+                best = (cols, rows, w, h)
+    return best
+
+
+def evenly(video, times, every, crop, size):
+    """Small raw pictures, one for each time."""
+    import numpy
+    w, h = size
+    cut = "crop={2}:{3}:{0}:{1}:exact=1,".format(*crop) if crop else ""
+    fine = max(1, math.ceil(8 * every))     # look finely, then keep each n-th, so a picture is never from a later moment
+    far = every >= 4                        # seeking is faster than decoding all in between
+    out = []
+    for start, count in [(t, 1) for t in times] if far else [(times[0], len(times))]:
+        rate, step = (8, 1) if far else (fine / every, fine)
+        p = subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-protocol_whitelist", "file,pipe", "-noaccurate_seek", "-ss",
+                            str(start), "-i", as_input(video), "-map", "0:V:0", "-vf",
+                            f"fps={rate}:start_time=0,select=not(mod(n\\,{step})),{cut}scale={w}:{h}:flags=area,format=yuv420p",
+                            "-fps_mode", "passthrough", "-frames:v", str(count), "-f", "rawvideo", "pipe:1"],
+                           stdin=subprocess.DEVNULL, capture_output=True)
+        each = w * h * 3 // 2
+        n = len(p.stdout) // each
+        if n == 0:
+            break           # after the last picture
+        out += list(numpy.frombuffer(p.stdout[:n * each], numpy.uint8).reshape(n, h * 3 // 2, w))
+    return out
+
+
+def strip(video, folder, times, every, crop, shape):
+    """Contact sheets with evenly spaced pictures and the time on each: [{"file", "from", "to", "pictures", "tokens"}]"""
+    import numpy
+    from scan import draw_time, fine_stamp
+    cols, rows, w, h = shape
+    pictures, sheets = evenly(video, times, every, crop, (w, h)), []
+    (folder / "zoom").mkdir(exist_ok=True)
+    for i in range(0, len(pictures), cols * rows):
+        part = [draw_time(p, fine_stamp(t)) for p, t in zip(pictures[i:i + cols * rows], times[i:])]
+        lines = math.ceil(len(part) / cols)
+        size = (w * cols, h * lines)
+        big = numpy.full((size[1], size[0]), 16, numpy.uint8)
+        colour = numpy.full((2, size[1] // 2, size[0] // 2), 128, numpy.uint8)
+        for n, p in enumerate(part):
+            y, x = n // cols * h, n % cols * w
+            big[y:y + h, x:x + w] = p[:h]
+            colour[:, y // 2:(y + h) // 2, x // 2:(x + w) // 2] = p[h:].reshape(2, h // 2, w // 2)
+        name = f"zoom/s{int(times[i] * 100):07d}-{int(every * 100)}" + ("-" + "-".join(map(str, crop)) if crop else "") + f"-{len(part)}.jpg"
+        subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "%dx%d" % size, "-i",
+                        "pipe:0", "-frames:v", "1", "-q:v", "3", as_input(folder / name)], input=big.tobytes() + colour.tobytes(),
+                       check=True, capture_output=True)
+        sheets.append({"file": name, "from": fine_stamp(times[i]), "to": fine_stamp(times[i + len(part) - 1]), "pictures": len(part),
+                       "tokens": tokens(*size)})
+    return sheets
+
+
 def plan(rows, chapters, media, spare):
     """Rows worth full size, most important first. Every chapter gets one before any gets a second."""
     each = tokens(media["width"], media["height"])
