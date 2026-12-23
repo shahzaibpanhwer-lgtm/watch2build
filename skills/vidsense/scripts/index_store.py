@@ -34,6 +34,27 @@ def write_json(path, data):
     os.replace(tmp, path)
 
 
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_rows(path, rows):
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    os.replace(tmp, path)
+
+
+def read_rows(path, count=None):
+    """The first `count` rows, or all. Rows beyond the count come from a step that was
+    interrupted before it was recorded."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for i, line in enumerate(f) if count is None or i < count]
+    except FileNotFoundError:
+        return []
+
+
 def new(sha, source, settings):
     return {"schema_version": SCHEMA_VERSION, "id": sha[:16], "sha256": sha, "source": source, "media": {},
             "settings": settings, "stages": {}, "warnings": [], "created": int(time.time())}

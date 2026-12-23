@@ -127,6 +127,11 @@ class Handler(socketserver.BaseRequestHandler):
                         target = (url.path or "/") + (f"?{url.query}" if url.query else "")
                 head = "\r\n".join([f"{method} {target} {version}", *headers]) + "\r\n\r\n"
                 remote.sendall(head.encode("latin-1") + rest)
+                if tunnel:      # did the environment's own proxy accept this site?
+                    lines, rest = read_head(remote)
+                    if lines[0].split(" ")[1:2] != ["200"]:
+                        self.server.refused.append(url.hostname)
+                    self.request.sendall("\r\n".join(lines).encode("latin-1") + b"\r\n\r\n" + rest)
             relay(self.request, remote)
         except Blocked as e:
             self.server.blocked.append(str(e))
@@ -151,7 +156,8 @@ class Guard(socketserver.ThreadingTCPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.blocked = []
+        self.blocked = []   # private targets
+        self.refused = []   # public sites that this environment does not allow
         self.url = f"http://127.0.0.1:{self.server_address[1]}"
 
     def __enter__(self):

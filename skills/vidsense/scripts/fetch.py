@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import captions
 import netguard
@@ -80,10 +80,15 @@ def explain(log):
     return "The video could not be downloaded." + ASK
 
 
+def js_runtime():
+    """YouTube needs a JavaScript runtime. yt-dlp only looks for Deno by itself, so offer Node when that is what exists."""
+    return ["--js-runtimes", "node"] if not shutil.which("deno") and shutil.which("node") else []
+
+
 def safe_args(proxy, cookies):
     """Options every call must have."""
     return ["--ignore-config", "--no-plugin-dirs", "--no-cookies-from-browser", "--proxy", proxy, "--no-progress",
-            "--downloader", "native", "--retries", "3", "--socket-timeout", "20",
+            "--downloader", "native", *js_runtime(), "--retries", "3", "--socket-timeout", "20",
             *(["--cookies", str(cookies)] if cookies else [])]
 
 
@@ -115,7 +120,7 @@ def finished_file(folder):
 
 
 def run_ytdlp(make_args, deadline, cookies):
-    """Run yt-dlp behind the guard. Returns (exit code or None when out of time, log, blocked hosts)."""
+    """Run yt-dlp behind the guard. Returns (exit code or None when out of time, log, guard)."""
     with tempfile.TemporaryDirectory() as tmp, netguard.Guard() as guard:
         if cookies:  # yt-dlp rewrites cookie files, so give it a copy
             cookies = shutil.copyfile(cookies, Path(tmp, "cookies.txt"))
@@ -128,21 +133,23 @@ def run_ytdlp(make_args, deadline, cookies):
             try:
                 process.wait(max(1, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                return None, "", guard.blocked
+                return None, "", guard
             finally:
                 if process.poll() is None:
                     stop(process)
             log.seek(0)
-            return process.returncode, log.read(), guard.blocked
+            return process.returncode, log.read(), guard
 
 
 def download(url, folder, deadline, cookies=None):
     """Returns ("done", info), ("partial", None) or ("failed", sentence)."""
-    code, text, blocked = run_ytdlp(lambda proxy, jar: ytdlp_args(url, folder, proxy, jar), deadline, cookies)
+    code, text, guard = run_ytdlp(lambda proxy, jar: ytdlp_args(url, folder, proxy, jar), deadline, cookies)
     if code is None:
         return "partial", None
-    if blocked:
+    if guard.blocked:
         return "failed", "The address led to a private or local network, so it was blocked." + ASK
+    if code and guard.refused:
+        return "failed", f"This environment's network settings do not allow {guard.refused[-1]}, where the video is stored." + ASK
     if code:
         return "failed", explain(text)
     if not finished_file(folder):
@@ -152,6 +159,9 @@ def download(url, folder, deadline, cookies=None):
     if info_file.exists():
         raw = json.loads(info_file.read_text(encoding="utf-8"))
         info = {"platform": raw.get("extractor_key"), "platform_id": raw.get("id"), "title": raw.get("title")}
+        if info["platform"] == "Generic":   # a plain link: its id and title can hold signed, private parts
+            name = unquote(urlsplit(url).path.rstrip("/").split("/")[-1])
+            info.update(platform_id=None, title=name or urlsplit(url).hostname)
         chosen = captions.choose_tracks(raw)
         info["captions"], info["caption_note"] = chosen["tracks"], chosen["note"]
     return "done", info

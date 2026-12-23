@@ -76,6 +76,17 @@ def probe(path):
             "has_audio": any(s.get("codec_type") == "audio" for s in streams), "sha256": sha256(path)}
 
 
+def probe_image(path):
+    """(width, height) of an image we made."""
+    out = run_tool([shutil.which("ffprobe"), "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                    as_input(path)])[1]
+    return tuple(int(x) for x in out.strip().strip(",").split(","))
+
+
+def media_of(info):
+    return {k: v for k, v in info.items() if k not in ("path", "ok", "sha256")}
+
+
 def is_variable(ffprobe, path):
     """Compare the gaps between the first 300 frames. The rates in the file header are often wrong."""
     out = run_tool([ffprobe, "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
@@ -93,7 +104,7 @@ def metadata(ctx, progress):
     if not info["ok"]:
         raise ValueError(info["error"])
     manifest, scratch = ctx["manifest"], ctx["dir"] / "check.jpg"
-    manifest["media"] = {k: v for k, v in info.items() if k not in ("path", "ok", "sha256")}
+    manifest["media"] = media_of(info)
     warnings = []
     if not info["has_audio"]:
         warnings.append("The video has no audio track.")

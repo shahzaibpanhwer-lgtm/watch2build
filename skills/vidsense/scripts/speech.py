@@ -1,7 +1,6 @@
 """Speech stages: find voices, then use captions or transcribe locally. Nothing leaves this machine."""
 import hashlib
 import importlib.util
-import json
 import math
 import re
 import shutil
@@ -10,6 +9,7 @@ import time
 import urllib.request
 
 import captions
+import index_store as store
 from doctor import cpu_count, run_tool
 from ingest import as_input
 
@@ -26,6 +26,13 @@ MODELS = {  # pinned revisions, MIT licence
     "base": {"url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/",
              "files": {"config.json": (2309, "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"), **_COMMON,
                        "model.bin": (145217532, "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9")}},
+    # Large v3 turbo: slower and 1.6 GB, but far better at Hindi and Urdu. Only used when the user downloads it.
+    "turbo": {"url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/",
+              "files": {"config.json": (2263, "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"),
+                        "preprocessor_config.json": (340, "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),
+                        "tokenizer.json": (2710337, "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"),
+                        "vocabulary.json": (1068114, "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"),
+                        "model.bin": (1617884929, "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da")}},
 }
 
 
@@ -138,8 +145,8 @@ def windows(regions):
     return out
 
 
-def pick_language(probs, hint, history):
-    """(language, confidence, alternative or None)."""
+def pick_language(probs, hint, history, sharp=False):
+    """(language, confidence, alternative or None). `sharp` means the model can tell Hindi from Urdu."""
     if hint:
         probs = {k: probs.get(k, 0.0) for k in hint}
         total = sum(probs.values()) or 1
@@ -147,10 +154,12 @@ def pick_language(probs, hint, history):
     lang = max(probs, key=probs.get)
     pair = {"hi", "ur"}
     if lang in pair and not (hint and len(pair & set(hint)) == 1):
-        # The two sound nearly the same, so do not present the guess as a fact.
-        # Keep one of them per video, or the script would flip back and forth.
+        # The two sound nearly the same. Keep one per video, or the script would flip back and forth,
+        # and name the other one unless a model that can hear the difference agrees.
         lang = max(pair & set(history), key=history.get, default=lang)
-        return lang, round(probs.get("hi", 0) + probs.get("ur", 0), 2), (pair - {lang}).pop()
+        both = probs.get("hi", 0) + probs.get("ur", 0)
+        clear = sharp and probs.get(lang, 0) >= 0.75 * both
+        return lang, round(both, 2), None if clear else (pair - {lang}).pop()
     if probs[lang] < 0.5 and history:
         lang = max(history, key=history.get)
     return lang, round(probs.get(lang, 0), 2), None
@@ -200,26 +209,13 @@ def voice(ctx, progress):
         progress["silent"] = bool(peak) and float(peak[1]) < -60
         yield "done"
         return
-    length = manifest["media"]["duration_s"] or CHUNK
+    start, end = manifest["settings"].get("range") or (0, manifest["media"]["duration_s"] or CHUNK)
     regions = progress.setdefault("regions", [])
-    while (at := progress.get("at", 0)) < length:
-        regions += [[round(a + at, 2), round(b + at, 2)] for a, b in find_voice(read_audio(ctx["video"], at, CHUNK))]
+    while (at := progress.get("at", start)) < end:
+        audio = read_audio(ctx["video"], at, min(CHUNK, end - at))
+        regions += [[round(a + at, 2), round(b + at, 2)] for a, b in find_voice(audio)]
         progress["at"] = at + CHUNK
-        yield "done" if progress["at"] >= length else None
-
-
-def _write(folder, rows):
-    with open(folder / "speech.jsonl", "w", encoding="utf-8") as f:
-        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-
-
-def _read(folder, count):
-    """The first `count` rows. Later ones come from a step that was interrupted before it was recorded."""
-    try:
-        with open(folder / "speech.jsonl", encoding="utf-8") as f:
-            return [json.loads(line) for _, line in zip(range(count), f)]
-    except FileNotFoundError:
-        return []
+        yield "done" if progress["at"] >= end else None
 
 
 def _summary(status, source, rows, reason=None, notes=()):
@@ -235,7 +231,7 @@ def _use_captions(ctx, kind, file, notes):
     rows = [{"id": f"s{i:03d}", **cue, "lang": track.get("lang"), "lang_conf": None, "conf": None,
              "source": f"captions-{kind}", "flags": []}
             for i, cue in enumerate(captions.parse(captions.decode(file.read_bytes()), rolling=kind == "auto"), 1)]
-    _write(ctx["dir"], rows)
+    store.write_rows(ctx["dir"] / "speech.jsonl", rows)
     if kind == "auto":
         notes = [*notes, "The speech comes from the site's automatic captions, which often get names and terms wrong."]
     return {**_summary("captions", kind, rows, notes=notes), "track": track.get("key")}
@@ -251,7 +247,7 @@ def speech(ctx, progress):
 
     def finish(summary, rows=None):
         if rows is not None:
-            _write(folder, rows)
+            store.write_rows(folder / "speech.jsonl", rows)
         manifest["speech"] = summary
         return "done"
 
@@ -273,13 +269,14 @@ def speech(ctx, progress):
         yield finish(_summary(NONE, None, [], "No voice was detected in the audio.", notes), [])
     else:
         todo, engine = windows(found["regions"]), None
-        rows = _read(folder, progress.get("rows", 0))
+        rows = store.read_rows(folder / "speech.jsonl", progress.get("rows", 0))
         history = progress.setdefault("languages", {})
         while (n := progress.get("window", 0)) < len(todo):
             engine = engine or load_engine(ctx["home"], model)
             start, end = todo[n]
             audio = read_audio(ctx["video"], start, end - start)
-            lang, sure, other = pick_language(engine.detect(audio), manifest["settings"].get("languages"), history)
+            lang, sure, other = pick_language(engine.detect(audio), manifest["settings"].get("languages"), history,
+                                              sharp=model == "turbo")
             history[lang] = round(history.get(lang, 0) + end - start, 2)
             for seg in engine.transcribe(audio, lang):
                 if not seg["text"]:
@@ -290,7 +287,7 @@ def speech(ctx, progress):
                     **({"lang_alt": other} if other else {}), "conf": round(math.exp(min(0, seg["avg_logprob"])), 2),
                     "source": "local-asr",
                     "flags": flags(seg, [r["text"] for r in rows[-2:]]) + (["language_uncertain"] if sure < 0.5 else [])})
-            _write(folder, rows)
+            store.write_rows(folder / "speech.jsonl", rows)
             progress.update(window=n + 1, rows=len(rows))
             if n + 1 < len(todo):
                 yield
@@ -298,8 +295,9 @@ def speech(ctx, progress):
             notes.append("Some speech is Hindi or Urdu, which sound too alike to tell apart automatically. "
                          "If you know which, run again with --languages ur,en or hi,en.")
         if any(r["lang"] in ("hi", "ur") for r in rows):
-            notes.append("Local transcription of Hindi and Urdu gets many words wrong. "
-                         "Check important details against the screen.")
+            notes.append("Local transcription of Hindi and Urdu gets many words wrong. Check important details against the "
+                         "screen." + ("" if model == "turbo" else " The turbo speech model is more accurate: get-model turbo, "
+                                      "then run again with --speech-model turbo."))
         yield finish({**_summary("transcribed" if rows else NONE, "local-asr" if rows else None, rows,
                                  None if rows else "A voice was detected, but no words were recognised.", notes),
                       "model": model}, rows)

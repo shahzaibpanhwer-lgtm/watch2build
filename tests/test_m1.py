@@ -24,6 +24,7 @@ import netguard  # noqa: E402
 import vidsense  # noqa: E402
 
 YTDLP = fetch.ytdlp_command()
+ALL = [s.name for s in vidsense.STAGES]
 
 
 class Home(Temp):
@@ -95,7 +96,7 @@ class Index(Home):
         shutil.copy(self.clip, self.dir / "b.mp4")
         _, second, _ = self.run_cli("run", self.dir / "b.mp4")
         self.assertEqual(first["id"], second["id"])
-        self.assertEqual((first["reused"], second["reused"]), ([], ["metadata", "voice", "speech"]))
+        self.assertEqual((first["reused"], second["reused"]), ([], ALL))
         self.assertTrue(ingest.sha256(self.clip).startswith(first["id"]))
 
     def test_list_and_delete_never_touch_the_users_file(self):
@@ -217,6 +218,25 @@ class UrlSafety(Home):
             with self.assertRaises(OSError):
                 opener.open("https://127.0.0.1:9/")
 
+    def test_site_refused_by_the_environment_is_named(self):
+        """A stand-in for the environment's own proxy, which refuses every site."""
+        import socketserver
+
+        class Refuse(socketserver.BaseRequestHandler):
+            def handle(self):
+                netguard.read_head(self.request)
+                self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Refuse) as outer:
+            threading.Thread(target=outer.serve_forever, daemon=True).start()
+            via = netguard.urlsplit(f"http://127.0.0.1:{outer.server_address[1]}")
+            with mock.patch.object(netguard, "upstream", lambda scheme: via), netguard.Guard() as g, \
+                    mock.patch.object(netguard, "resolve", side_effect=OSError):
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": g.url}))
+                with self.assertRaises(OSError):
+                    opener.open("https://video.example/")
+                self.assertEqual(g.refused, ["video.example"])
+            outer.shutdown()
+
     def test_same_youtube_video_has_one_address(self):
         want = "https://www.youtube.com/watch?v=abcdefghijk"
         for u in ("https://youtu.be/abcdefghijk?t=5", "https://m.youtube.com/watch?list=1&v=abcdefghijk",
@@ -252,13 +272,13 @@ class Server(http.server.SimpleHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/v.mp4")
             return self.end_headers()
-        data = Path(self.translate_path(self.path)).read_bytes()
+        data = Path(self.translate_path(self.path.split('?')[0])).read_bytes()
         rng = self.headers.get("Range")
         start = int(rng.split("=")[1].split("-")[0]) if rng else 0
         self.send_response(206 if rng else 200)
         if rng:
             self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
-        self.send_header("Content-Type", self.guess_type(self.path))
+        self.send_header("Content-Type", self.guess_type(self.path.split('?')[0]))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(len(data) - start))
         self.end_headers()
@@ -316,15 +336,10 @@ class Download(Site):
         self.assertEqual(code, 0, out)
         source = store.load(self.home, out["id"])["source"]
         self.assertEqual(source["url"], self.url())
-        self.assertTrue(source["title"] and source["platform_id"])
-        self.assertEqual(list(self.home.rglob("*.mp4")), [])      # PRV-04
+        self.assertEqual((source["title"], source["platform_id"]), ("v.mp4", None))
         hits = Server.hits
         again = self.call("run", self.url())
         self.assertEqual((again[0], again[1]["id"], Server.hits), (0, out["id"], hits))
-
-    def test_keep_video(self):
-        out = self.call("run", self.url(), "--keep-video")[1]
-        self.assertEqual(len(list((self.home / out["id"]).glob("video.*"))), 1)
 
     def test_interrupted_download_resumes(self):
         Server.delay = 0.04
@@ -343,6 +358,10 @@ class Download(Site):
             code, out = self.call("run", self.url("redirect"))
         self.assertEqual(code, 4)
         self.assertIn("private", out["error"])
+
+    def test_signed_link_parts_are_not_stored_as_title(self):
+        out = self.call("run", self.url("v.mp4?token=SECRET"))[1]
+        self.assertEqual(out["source"]["title"], "v.mp4")
 
     def test_no_endless_retry_without_progress(self):
         Server.delay = 0

@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_m0 import FFMPEG, make_clip  # noqa: E402
-from test_m1 import Home, Site  # noqa: E402
+from test_m1 import ALL, Home, Site  # noqa: E402
 
 import captions  # noqa: E402
 import fetch  # noqa: E402
@@ -99,6 +99,12 @@ class Flags(unittest.TestCase):
         self.assertEqual(pick({"hi": .9, "ur": .05, "en": .05}, ["ur", "en"], {})[0], "ur")
         self.assertEqual(pick({"en": .9, "hi": .1}, None, {"hi": 9.0}), ("en", 0.9, None))
 
+    def test_turbo_may_name_hindi_or_urdu_when_it_is_clear(self):
+        pick = speech.pick_language
+        self.assertEqual(pick({"ur": .95, "hi": .04}, None, {}, sharp=True)[::2], ("ur", None))
+        self.assertEqual(pick({"ur": .95, "hi": .04}, None, {"hi": 9.0}, sharp=True)[::2], ("hi", "ur"))
+        self.assertEqual(pick({"hi": .49, "ur": .49}, None, {}, sharp=True)[2] is None, False)
+
     def test_windows(self):
         w = speech.windows([[0, 6], [6.5, 12], [14, 15], [40, 60], [60.2, 80]])
         self.assertEqual(w, [[0, 12], [14, 15], [40, 60], [60.2, 80]])
@@ -141,9 +147,9 @@ class SpeechStage(Home):
         first = self.go(script=self.TWO)[1]
         out = self.go("--languages", "ur,en", script=self.TWO)[1]
         self.assertEqual([r["lang"] for r in self.rows(out)], ["ur", "en"])
-        self.assertEqual((first["id"], out["reused"]), (out["id"], ["metadata", "voice"]))
+        self.assertEqual((first["id"], out["reused"]), (out["id"], ["metadata", "voice", "scan"]))
         self.assertFalse(any("Hindi or Urdu" in n for n in out["speech"]["notes"]))
-        self.assertEqual(self.go(script=[])[1]["reused"], ["metadata", "voice", "speech"])   # hint is remembered
+        self.assertEqual(self.go(script=[])[1]["reused"], ALL)   # hint is remembered
 
     def test_bad_language_hint(self):
         self.assertEqual(self.go("--languages", "urdu!", script=[])[0], 2)
@@ -156,7 +162,7 @@ class SpeechStage(Home):
         script = [({"en": 1.0}, [segment(f"line {i}")]) for i in range(3)]
         regions = ((0, .3), (5, 5.3), (10, 10.3))
         out, done = self.go("--time-budget", "0", script=script, regions=regions)[1], 0
-        for _ in range(9):
+        for _ in range(30):
             left = script[done:]
             code, out = self.go("--time-budget", "0", script=left, regions=regions, command="resume", target=out["id"])
             done += len(self.engine.used)
@@ -172,7 +178,18 @@ class SpeechStage(Home):
         self.assertIn("not transcribed", out["speech"]["reason"])
         out = self.go(script=self.TWO)[1]
         self.assertEqual(out["speech"]["status"], "transcribed")
-        self.assertEqual(self.go()[1]["reused"], ["metadata", "voice", "speech"])   # losing the model keeps the result
+        self.assertEqual(self.go()[1]["reused"], ALL)   # losing the model keeps the result
+
+    def test_speech_model_can_be_changed(self):
+        first = self.go(script=self.TWO)[1]
+        self.assertEqual(self.go("--speech-model", "turbo", script=self.TWO)[0], 3)     # not downloaded
+        self.engine = FakeEngine(self.TWO)
+        with mock.patch.object(speech, "available", lambda home, want=None: want), \
+                mock.patch.object(speech, "load_engine", lambda home, name: self.engine), \
+                mock.patch.object(speech, "read_audio", lambda *a: [0.0]), \
+                mock.patch.object(speech, "find_voice", lambda audio: [[0, .3], [5, 5.4]]):
+            out = vidsense.execute(["run", str(self.clip), "--speech-model", "turbo"])[1]
+        self.assertEqual((out["id"], out["speech"]["model"], out["reused"]), (first["id"], "turbo", ["metadata", "scan"]))
 
     def test_silent_audio_without_a_model(self):
         make_clip(self.dir / "s.mp4", args=["-f", "lavfi", "-i", "anullsrc", "-shortest"])

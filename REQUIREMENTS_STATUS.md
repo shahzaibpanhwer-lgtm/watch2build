@@ -1,6 +1,6 @@
 # Requirements status
 
-Updated after M2, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+Updated after M3, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
 
 Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
@@ -9,6 +9,13 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 - **FR-18:** no more than 60 seconds between sampled frames. The "5% of the video" allowance is removed.
 - **Scope:** "build the feature" stays out of v1.
 - **Name:** `vidsense`.
+- **PRV-04:** downloads are kept 24 hours for closer looks, then deleted at the next command.
+
+## Changes made while building, for the owner to confirm
+
+- **Contact sheets** are at most 1,568 tokens (about 1452 x 816), so older models do not shrink them. Long videos switch to 4 x 4 when 3 x 3 cannot cover them.
+- **Image budget:** a run uses up to 75%, so follow-up zooms have room.
+- **numpy** is required for comparing frames.
 
 ## Support table (tested facts only)
 
@@ -21,17 +28,35 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | iOS | not tested | not tested | not tested | not tested |
 | Android | not tested | not tested | not tested | not tested |
 
-## M2 measurements (2 CPU cores, `small` model, FLEURS read-speech clips)
+## Speech measurements (2 CPU cores, FLEURS read-speech clips)
 
-| Language | Words wrong | Time per second of speech |
-|---|---|---|
-| English, 7 clips | about 5% | 0.37 s |
-| Urdu, 7 clips, language given | about 35% | not measured end to end |
-| Hindi, 7 clips, language given | about 49% | 0.61 s |
+Whole run of 7 joined clips per language, with the right language in effect:
 
-- Whisper labelled all 7 Urdu clips as Hindi. Without `--languages`, results say "Hindi or Urdu".
-- Peak memory about 1 GB.
+| Model | Urdu words wrong | Hindi words wrong | Time per second of video | Peak memory | Download |
+|---|---|---|---|---|---|
+| `small` (default) | 33% | 47% | 0.5 to 0.6 s | 1.0 GB | 486 MB |
+| `turbo` (optional) | 22% | 22% | 1.3 to 1.5 s | 2.7 GB | 1.6 GB |
+
+- English with `small`: about 5% wrong. `medium` was tested too and dropped: similar speed to `turbo`, worse results.
+- `small` labelled all 7 Urdu clips as Hindi. `turbo` got all 5 Urdu clips that were measured right.
 - These are small samples of people reading aloud, not mixed-language tutorials.
+
+## Viewing measurements (2 CPU cores)
+
+| Measure | Result |
+|---|---|
+| 10-minute 1080p generated film, whole run without speech | 48 to 51 s (target for the scan alone: under 120 s) |
+| Peak memory | about 0.6 GB |
+| Text changes caught in that film, beside a moving picture | 150 of 150 |
+| Longest single call with a 20 s budget | 21 s |
+
+## Links
+
+| Link | Result |
+|---|---|
+| Two public MP4 links on Hugging Face | pass: downloaded and processed |
+| YouTube from this cloud session | not working: it sometimes asks for a bot check, and the video servers (`googlevideo.com`) are not allowed by this environment |
+| YouTube from the owner's computer | not tested |
 
 | Test | Result |
 |---|---|
@@ -39,6 +64,9 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | T2 music | pass on generated music and noise; real recorded music and singing not tested |
 | T6 Urdu + English | partial: passes when the language changes at a pause; mixing inside a sentence needs a real clip |
 | T7 Hindi + English | partial: same as T6 |
+| T3 slides, one word different | pass: 8 of 8 |
+| T8 hour-long lecture | pass for viewing: 7 of 7 planted slides on the sheets, on `low` and `normal`. Spoken facts and answers are tested in M5 |
+| T9 error under 1 second | pass at 0.8, 0.5 and 0.35 s. Under 0.25 s it can be missed |
 
 ## Requirements
 
@@ -48,32 +76,32 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | PR-02 | done | `build_zip.py` refuses other keys; tested |
 | PR-03 | done | Tested from an unrelated folder with a space in its name |
 | PR-04 | done | `doctor.py`. Tested on Linux only; macOS and Windows code is untested |
-| PR-05 | partial | Stages, downloads and the model download stop on budget and resume. Hashing a file and the loudness check used without a model are not interruptible |
-| PR-06 | partial | Speech measured on 2 cores, about 1 GB; viewing comes in M3 |
-| PR-07 | done | One sentence, asks for the file, stops after 3 attempts without progress |
+| PR-05 | partial | Every stage, download and the model download stop on budget and resume. Hashing a file and the loudness check used without a model are not interruptible |
+| PR-06 | done | Measured on 2 cores, under 4 GB |
+| PR-07 | done | One sentence, asks for the file, names a site the environment does not allow, stops after 3 attempts without progress |
 | PR-08 | not started |  |
 | PR-09 | not started |  |
 | PR-10 | partial | `doctor` names missing features; answers come in M5 |
 | FR-01 | partial | Files and URLs work. `.vidsense.zip` import comes in M5. No download from a real video site has succeeded yet |
 | FR-02 | done | T13 passes: corrupt, cut-off, audio-only and silent files. Checked by content |
 | FR-03 | done | T12 passes. Rotation, variable frame rate, spaces, quotes and Unicode tested |
-| FR-04 | not started |  |
+| FR-04 | partial | Question and time range work. Modes come in M5 |
 | FR-05 | done | Order tested. Captions were tested on a local page, not a real video site |
 | FR-06 | done | Tracks in another language, translated tracks and tracks where the spoken language is unknown are not used, and a note says so |
-| FR-07 | partial | Language is chosen per window of up to 25 s, split at pauses, not per word. Real mixed speech not tested |
+| FR-07 | partial | Per window of up to 25 s, split at pauses. One of Hindi or Urdu is kept per video. Real mixed speech not tested |
 | FR-08 | partial | Never translated. Answer language comes in M5 |
 | FR-09 | done | Silero voice detection first; without it, only total silence is recognised |
 | FR-10 | partial | Confidence and flags stored. The rule that flagged text cannot support a claim alone comes in M5 |
 | FR-11 | not started | Needs OCR words, so moved to M4 |
-| FR-12 | not started |  |
-| FR-13 | not started |  |
-| FR-14 | not started |  |
-| FR-15 | not started |  |
-| FR-16 | not started |  |
-| FR-17 | not started |  |
-| FR-18 | not started |  |
-| FR-19 | not started |  |
-| FR-20 | not started |  |
+| FR-12 | done | 4 looks per second over the whole range: scene, text and even samples |
+| FR-13 | done | 3 x 3 with the time drawn on each picture |
+| FR-14 | done | The topic is a quote from the speech plus key terms; Claude writes the final wording |
+| FR-15 | partial | Text changes, brief flashes, spoken cues, spoken errors and the question. Recognising code, terminals and errors on screen comes in M4 |
+| FR-16 | done | T3 passes. Compared in 8 x 8 cells of a half-size 1080p frame |
+| FR-17 | done | Full-size frames by importance; every chapter gets one first |
+| FR-18 | done | Maximum 60 s; gaps are listed and give exit code 6 |
+| FR-19 | partial | `zoom` works and stops at the budget. The 3-round rule goes in SKILL.md (M5) |
+| FR-20 | done | Crops come from the source; nothing is enlarged |
 | FR-21 | not started |  |
 | FR-22 | not started |  |
 | FR-23 | not started |  |
@@ -88,11 +116,11 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | FR-32 | not started |  |
 | FR-33 | not started |  |
 | FR-34 | done | `list`, `delete <id>`, `delete --all` |
-| NFR-01 | not started |  |
-| NFR-02 | partial | 0.37 (English) and 0.61 (Hindi) of the speech length on 2 cores; long videos not measured |
+| NFR-01 | done | About 50 s for a 10-minute 1080p H.264 film. Real footage, 4K and other codecs not measured |
+| NFR-02 | partial | `small` meets it (0.5 to 0.6). `turbo` does not (1.3 to 1.5), so it is optional |
 | NFR-03 | not started |  |
-| NFR-04 | partial | Speech peaks at about 1 GB; viewing not built yet |
-| NFR-05 | not started |  |
+| NFR-04 | done | 0.6 GB viewing, 1.0 GB `small`, 2.7 GB `turbo` |
+| NFR-05 | partial | Resume tested step by step; a 1-hour generated video tested, 2 hours not yet |
 | SEC-01 | partial | Rule is in SKILL.md; T10 not run |
 | SEC-02 | done | No shell use; a test scans every script |
 | SEC-03 | done | Every yt-dlp connection goes through a local checking proxy, redirects included. Limit: behind another proxy that resolves names itself, only the name and literal addresses can be checked |
@@ -102,7 +130,7 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | PRV-01 | partial | Speech is processed locally; OCR and viewing not built yet |
 | PRV-02 | not started |  |
 | PRV-03 | not started |  |
-| PRV-04 | done | Downloads are deleted when processing finishes, unless `--keep-video`. A user's file is never deleted |
+| PRV-04 | done | Kept 24 hours by owner decision, `--keep-video` keeps longer. A user's file is never deleted |
 | PRV-05 | partial | No telemetry. `doctor` sends an empty request to 3 hosts; `--offline` skips it |
 | SK-01 | partial | SKILL.md is short; `references/` comes in M5 |
 | SK-02 | partial | Temporary M0 description; the SRS text returns in M5 when it is true |

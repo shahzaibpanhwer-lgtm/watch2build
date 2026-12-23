@@ -24,7 +24,7 @@ with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
     for name, code, log, seconds in pool.map(run, names):
         skip = "skipped=" in log
         skipped += skip
-        print(f"{'FAIL' if code else 'SKIP' if skip else 'ok':5}{name}  {seconds:.1f}s")
+        print(f"{'FAIL' if code else 'SKIP' if skip else 'ok':5}{name}  {seconds:.1f}s", flush=True)
         if code:
             failed += 1
             print(log)

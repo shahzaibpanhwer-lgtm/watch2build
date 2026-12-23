@@ -45,6 +45,8 @@ def check_tools():
             if name == "tesseract" and code == 0:
                 tools[name]["languages"] = run_tool([*command, "--list-langs"])[1].split("\n")[1:]
                 tools[name]["languages"] = [x.strip() for x in tools[name]["languages"] if x.strip()]
+    tools["js-runtime"] = {"ok": bool(shutil.which("deno") or shutil.which("node"))}
+    tools["numpy"] = {"ok": importlib.util.find_spec("numpy") is not None}
     tools["faster-whisper"] = {"ok": importlib.util.find_spec("faster_whisper") is not None}
     return tools
 
@@ -158,6 +160,8 @@ def unavailable(tools, network, models=()):
     missing = [n for n in ("ffmpeg", "ffprobe") if not tools[n]["ok"]]
     if missing:
         out.append(f"No video processing: {' and '.join(missing)} missing.")
+    if not tools.get("numpy", {}).get("ok", True):
+        out.append("No video processing: the Python package numpy is missing.")
     if not tools["faster-whisper"]["ok"]:
         out.append("No local transcription: faster-whisper is not installed.")
     elif not models:
@@ -170,6 +174,8 @@ def unavailable(tools, network, models=()):
         out.append("No Urdu OCR: the Tesseract Urdu language file is missing.")
     if not tools["yt-dlp"]["ok"]:
         out.append("No URL download: yt-dlp is not installed.")
+    if tools["yt-dlp"]["ok"] and not tools.get("js-runtime", {}).get("ok", True):
+        out.append("YouTube links will usually fail: install Deno or Node.js, which yt-dlp needs for them.")
     if not network["www.youtube.com"].startswith(("answers", "not checked")):
         out.append("No YouTube URL download: www.youtube.com did not answer.")
     return out
