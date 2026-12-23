@@ -10,6 +10,7 @@ import urllib.request
 
 import captions
 import index_store as store
+import redact
 from doctor import cpu_count, run_tool
 from ingest import as_input
 
@@ -267,7 +268,7 @@ def _summary(status, source, rows, reason=None, notes=()):
 
 def _use_captions(ctx, kind, file, notes):
     track = next((t for t in ctx["manifest"]["source"].get("captions", []) if t["kind"] == kind), {})
-    rows = [{"id": f"s{i:03d}", **cue, "lang": track.get("lang"), "lang_conf": None, "conf": None,
+    rows = [{"id": f"s{i:03d}", **cue, "text": redact.mask(cue["text"])[0], "lang": track.get("lang"), "lang_conf": None, "conf": None,
              "source": f"captions-{kind}", "flags": []}
             for i, cue in enumerate(captions.parse(captions.decode(file.read_bytes()), rolling=kind == "auto"), 1)]
     store.write_rows(ctx["dir"] / "speech.jsonl", rows)
@@ -302,8 +303,9 @@ def speech(ctx, progress):
         elif kind:
             yield finish(_use_captions(ctx, kind, file, notes))
         else:
-            yield finish(_summary("unavailable", None, [], "There is sound, but it was not transcribed: the speech "
-                                  "tools are not set up here. See doctor.", notes), [])
+            yield finish(_summary("unavailable", None, [], "There is sound, but it was not transcribed. " +
+                                  ("Download the speech model with get-model, then run this video again."
+                                   if importlib.util.find_spec("faster_whisper") else "faster-whisper is not installed. See doctor."), notes), [])
     elif not found["regions"]:
         yield finish(_summary(NONE, None, [], "No voice was detected in the audio.", notes), [])
     else:
@@ -322,7 +324,7 @@ def speech(ctx, progress):
                     continue
                 rows.append({
                     "id": f"s{len(rows) + 1:03d}", "start": round(start + seg["start"], 2),
-                    "end": round(min(end, start + seg["end"]), 2), "text": seg["text"], "lang": lang, "lang_conf": sure,
+                    "end": round(min(end, start + seg["end"]), 2), "text": redact.mask(seg["text"])[0], "lang": lang, "lang_conf": sure,
                     **({"lang_alt": other} if other else {}), "conf": round(math.exp(min(0, seg["avg_logprob"])), 2),
                     "source": "local-asr",
                     "flags": flags(seg, [r["text"] for r in rows[-2:]]) + (["language_uncertain"] if sure < 0.5 else [])})
@@ -337,6 +339,10 @@ def speech(ctx, progress):
             notes.append("Local transcription of Hindi and Urdu gets many words wrong. Check important details against the "
                          "screen." + ("" if model == "turbo" else " The turbo speech model is more accurate: get-model turbo, "
                                       "then run again with --speech-model turbo."))
+        unsure = sum(bool(r["flags"]) for r in rows)
+        if rows and unsure >= 0.6 * len(rows):
+            notes.append(f"{unsure} of {len(rows)} speech lines are uncertain. There may be no real speech in this video, and "
+                         "the words may be invented by the speech model.")
         yield finish({**_summary("transcribed" if rows else NONE, "local-asr" if rows else None, rows,
                                  None if rows else "A voice was detected, but no words were recognised.", notes),
                       "model": model}, rows)

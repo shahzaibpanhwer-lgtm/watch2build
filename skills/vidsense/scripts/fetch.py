@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import captions
 import netguard
+import redact
 
 ASK = " Please attach the video file instead."
 REASONS = (  # first match wins
@@ -80,6 +81,11 @@ def explain(log):
     return "The video could not be downloaded." + ASK
 
 
+def allow_name(host):
+    """What to allow in the network settings. YouTube uses a new server name every time."""
+    return "*.googlevideo.com" if host.endswith(".googlevideo.com") else host
+
+
 def js_runtime():
     """YouTube needs a JavaScript runtime. yt-dlp only looks for Deno by itself, so offer Node when that is what exists."""
     return ["--js-runtimes", "node"] if not shutil.which("deno") and shutil.which("node") else []
@@ -142,14 +148,14 @@ def run_ytdlp(make_args, deadline, cookies):
 
 
 def download(url, folder, deadline, cookies=None):
-    """Returns ("done", info), ("partial", None) or ("failed", sentence)."""
+    """Returns ("done", info), ("partial", None) or ("failed", sentence or (sentence, host to allow))."""
     code, text, guard = run_ytdlp(lambda proxy, jar: ytdlp_args(url, folder, proxy, jar), deadline, cookies)
     if code is None:
         return "partial", None
     if guard.blocked:
         return "failed", "The address led to a private or local network, so it was blocked." + ASK
     if code and guard.refused:
-        return "failed", f"This environment's network settings do not allow {guard.refused[-1]}, where the video is stored." + ASK
+        return "failed", ("The network settings here block the server that stores this video." + ASK, allow_name(guard.refused[-1]))
     if code:
         return "failed", explain(text)
     if not finished_file(folder):
@@ -158,7 +164,7 @@ def download(url, folder, deadline, cookies=None):
     info_file = folder / "video.info.json"
     if info_file.exists():
         raw = json.loads(info_file.read_text(encoding="utf-8"))
-        info = {"platform": raw.get("extractor_key"), "platform_id": raw.get("id"), "title": raw.get("title")}
+        info = {"platform": raw.get("extractor_key"), "platform_id": raw.get("id"), "title": redact.mask(raw.get("title"))[0]}
         if info["platform"] == "Generic":   # a plain link: its id and title can hold signed, private parts
             name = unquote(urlsplit(url).path.rstrip("/").split("/")[-1])
             info.update(platform_id=None, title=name or urlsplit(url).hostname)
@@ -178,6 +184,8 @@ def get_captions(folder, info, deadline, cookies=None):
                     "--paths", str(out), "-o", "subtitle:" + track["kind"]]
         run_ytdlp(args, max(deadline, time.monotonic() + 15), cookies)
         files = list(out.glob(track["kind"] + ".*"))
+        for f in files:
+            f.write_bytes(redact.file_text(f.read_bytes()))
         if not any(captions.parse(captions.decode(f.read_bytes())) for f in files):
             for f in files:
                 f.unlink()

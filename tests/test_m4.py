@@ -69,6 +69,9 @@ class Screens(Home):
         p.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return p
 
+
+@unittest.skipUnless(FFMPEG and TESSERACT, "ffmpeg and tesseract needed")
+class Reading(Screens):
     TUTORIAL = [("v00", 4), ("v01", 3), ("v02", 3), ("v03", 4), ("v04", 3), ("v05", 4), ("v06", 4), ("v07", 5), ("v08", 3)]
 
     def test_t4_small_font_dark_and_light(self):
@@ -379,7 +382,7 @@ class Scoring(unittest.TestCase):
         row = {"since": 0, "t": 1, "text": 0.01, "change": 0.01, "reason": "text", "kind": "terminal"}
         plain = scan.score(dict(row, kind=None), 2, [], set())
         error = dict(row)
-        self.assertGreater(scan.score(error, 2, [], set(), "TypeError: x is undefined"), plain + 0.3)
+        self.assertGreater(scan.score(error, 2, [], set(), "TypeError: x is undefined", True), plain + 0.3)
         self.assertIn("error on screen", error["look"])
         asked = dict(row)
         scan.score(asked, 2, [], {"database"}, "connect to the database")

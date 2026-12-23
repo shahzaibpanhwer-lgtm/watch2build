@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
 import index_store as store
+import redact
 from ingest import as_input
 
 EXTENSIONS = ("py js ts jsx tsx mjs cjs json html css scss md yml yaml toml ini env sh bash ps1 java kt go rs c h cpp hpp cs rb "
@@ -217,6 +218,8 @@ def kind_of(lines, panel=False):
     if not lines:
         return "text"
     prompts = sum(bool(PROMPT.search(x) or COMMAND.search(x)) for x in lines)
+    if not panel and prompts < 0.3 * len(lines) and not any(PROMPT.search(x) for x in lines):
+        prompts = 0         # a slide may name one command
     code = sum(bool(CODE.search(x)) for x in lines) / len(lines)
     if panel or prompts and prompts >= 0.08 * len(lines) and not (code > 0.6 and len(lines) > 8 and prompts < 2):
         return "terminal"
@@ -418,8 +421,11 @@ def screen_kind(blocks, width, height):
             share[b["kind"]] += sum(bool(x["text"]) for x in b["lines"])
     if max(share.values()) >= 3:
         return "editor" if share["code"] >= share["terminal"] else "terminal"
-    texts = [b for b in blocks if b["kind"] == "text"]
-    if any(ADDRESS.search(b["text"]) and b["box"][1] < 0.15 * height for b in texts):
+    # In camera footage the reader finds a few "letters" in leaves and curtains.
+    texts = [b for b in blocks if b["kind"] == "text" and b.get("conf", 1) >= 0.5 and re.search(r"[^\W\d_]{3}|\d", b["text"])]
+    if sum(len(re.sub(r"\W", "", b["text"])) for b in texts) < 12 and not max(share.values()):
+        return "picture"
+    if any(ADDRESS.search(b["text"]) and b["text"].count("\n") <= 1 and b["box"][1] < 0.15 * height for b in texts):
         return "browser"
     if not texts:
         return "terminal" if share["terminal"] else "picture"
@@ -505,6 +511,20 @@ class Memory:
         os.replace(part, self.file)
 
 
+def crop_gray(folder, frame, media):
+    """The same for an index without its video: the saved crops of this picture, at their own places."""
+    import numpy
+    whole, found = numpy.zeros((media["height"], media["width"]), numpy.uint8), False
+    for file in sorted((folder / "crops").glob(f"{frame}-*.jpg")):
+        x, y, w, h = map(int, file.stem.split("-")[1:])
+        p = subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-protocol_whitelist", "file,pipe", "-i", as_input(file), "-vf",
+                            "format=gray", "-f", "rawvideo", "pipe:1"], stdin=subprocess.DEVNULL, capture_output=True)
+        if len(p.stdout) == w * h and x + w <= media["width"] and y + h <= media["height"]:
+            whole[y:y + h, x:x + w] = numpy.frombuffer(p.stdout, numpy.uint8).reshape(h, w)
+            found = True
+    return whole if found else None
+
+
 def second_readings(gray, line, char, pitch):
     """One line read again in other sizes. Different sizes make different mistakes."""
     import numpy
@@ -547,6 +567,7 @@ def read(ctx, progress):
         progress.update(next=0, rows=0, todo=worth_reading(frames, span(manifest)[1], READS))
         for f in frames:
             f.pop("kind", None)
+            f.pop("secrets", None)
     by_id, rows, todo = {f["id"]: f for f in frames}, store.read_rows(folder / "ocr.jsonl", progress["rows"]), progress["todo"]
     at_once = min(os.cpu_count() or 2, 8)
     memory = Memory(folder)
@@ -560,7 +581,14 @@ def read(ctx, progress):
             for id_, gray, screen in pool.map(one, todo[progress["next"]:progress["next"] + at_once]):
                 if screen is None:
                     continue
+                hidden = 0
                 for b in screen["blocks"]:
+                    hide = redact.Lines()       # before anything is stored
+                    for x in b.get("lines", []):
+                        x["text"] = hide(x["text"])
+                    b["text"] = "\n".join("[unreadable]" if x["text"] is None else x["text"] for x in b["lines"]) if "lines" in b \
+                        else "\n".join(map(hide, b["text"].split("\n")))
+                    hidden += hide.count
                     if b["kind"] == "code":
                         memory.settle(gray, b)
                     row = {"id": f"o{len(rows) + 1:05d}", "frame": id_, "t": by_id[id_]["t"], "kind": b["kind"],
@@ -569,6 +597,8 @@ def read(ctx, progress):
                         row.update(file=screen["file"], char=round(b["char"], 3), numbered=b["numbered"], edge=round(b["edge"], 1),
                                    lines=[[x["n"], x["x"], x["text"], x["conf"], x["y"], x.get("same"), x.get("end")] for x in b["lines"]])
                     rows.append(row)
+                if hidden:
+                    by_id[id_]["secrets"] = hidden
                 by_id[id_].update(kind=screen["kind"], file_shown=screen["file"], text_hash=text_hash(screen))
             progress["next"] += at_once
             progress["rows"] = len(rows)
@@ -580,6 +610,7 @@ def read(ctx, progress):
     memory.file.unlink(missing_ok=True)
     kinds = [f["kind"] for f in frames if "kind" in f]
     manifest["text"] = {"status": "read", "reason": None, "read": len(kinds), "of": sum(not f.get("repeat") for f in frames),
+                        "secrets_at": [f["t"] for f in frames if f.get("secrets")],
                         "screens": {k: kinds.count(k) for k in sorted(set(kinds))}}
     yield "done"
 

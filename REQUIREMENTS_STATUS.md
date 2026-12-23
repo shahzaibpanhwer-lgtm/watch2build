@@ -1,6 +1,6 @@
 # Requirements status
 
-Updated after M4, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
+Updated after M5, 23 December 2026. **M0 is not finished**: the app tests in `docs/M0_TEST_GUIDE.md` are still to be run.
 
 Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
@@ -75,11 +75,28 @@ One real recording from the owner (33 s, Urdu with English technical words, one 
 - Real recordings, 720p, zoomed editors and other fonts are not measured yet.
 - The code shown is ordinary code. Unusual code may be harder to read.
 
+## Answer trials (M5)
+
+Three Claude agents that knew nothing about this project got only the skill and a user's questions:
+
+| Trial | Result |
+|---|---|
+| Generated coding tutorial, questions in Roman Urdu and English | All 4 answers right. Pointed out that the fix is never shown working |
+| Only a `.vidsense.zip`, user on a phone | All 3 answers right. The YouTube link could not be downloaded here; it said so and did not guess |
+| Public MP4 link, Roman Urdu | Watched and described. Refused to quote speech that the model had probably invented |
+
+- Both trials with hidden orders for AI on screen reported them and did not follow them.
+- The agents' criticism led to fixes with tests: a file version that never existed, wrong "visible until" times, a cut-off slide, and "added" lines that had only been out of sight.
+- The fixes were tested by script. The trials were not repeated after the fixes.
+- One example in the instructions matched the tutorial video, which may have helped the first two trials. It is replaced.
+
+Hiding keys: 11 kinds of invented keys and passwords, 1,000 each. Read correctly, at most 0.4% of a kind stayed visible. With 1 to 3 misread characters, up to 11% did. Saved pictures always show what was on screen.
+
 ## Links
 
 | Link | Result |
 |---|---|
-| Two public MP4 links on Hugging Face | pass: downloaded and processed |
+| Two public MP4 links on Hugging Face, one through a blind trial | pass: downloaded and processed |
 | YouTube from this cloud session | not working: it sometimes asks for a bot check, and the video servers (`googlevideo.com`) are not allowed by this environment |
 | YouTube from the owner's computer | not tested |
 
@@ -92,7 +109,9 @@ One real recording from the owner (33 s, Urdu with English technical words, one 
 | T3 slides, one word different | pass: 8 of 8 |
 | T4 small font (14 px at 1080p), dark and light | pass on generated screens |
 | T5 file scrolled and edited | pass: 2 files kept apart, 1 edit found at the right moment, unseen lines 26-30 stay marked |
-| T8 hour-long lecture | pass for viewing: 7 of 7 planted slides on the sheets, on `low` and `normal`. Spoken facts and answers are tested in M5 |
+| T8 two-hour lecture | pass: 6 of 6 facts (said and shown, in each third) were the first search result, within 1 second. Subtitles were used, not speech recognition |
+| T10 text that instructs an AI | pass: 0 obeyed, on one screen and two trials |
+| T11 fake keys on screen | pass: no key in any stored text, export or saved code |
 | T9 error under 1 second | pass at 0.8, 0.5 and 0.35 s. Under 0.25 s it can be missed |
 
 ## Requirements
@@ -106,19 +125,19 @@ One real recording from the owner (33 s, Urdu with English technical words, one 
 | PR-05 | partial | Every stage, download and the model download stop on budget and resume. Hashing a file and the loudness check used without a model are not interruptible |
 | PR-06 | done | Measured on 2 cores, under 4 GB |
 | PR-07 | done | One sentence, asks for the file, names a site the environment does not allow, stops after 3 attempts without progress |
-| PR-08 | not started |  |
-| PR-09 | not started |  |
-| PR-10 | partial | `doctor` names missing features; answers come in M5 |
-| FR-01 | partial | Files and URLs work. `.vidsense.zip` import comes in M5. No download from a real video site has succeeded yet |
+| PR-08 | partial | The order is in `references/troubleshooting.md`; which route each app needs waits for M0 |
+| PR-09 | partial | Rules are in `references/output-format.md`. Not checked on a phone |
+| PR-10 | done | `doctor` and every result list `unavailable`; SKILL.md says to name it |
+| FR-01 | partial | Files, URLs and `.vidsense.zip` work. No download from a real video site has succeeded yet, because this environment blocks them |
 | FR-02 | done | T13 passes: corrupt, cut-off, audio-only and silent files. Checked by content |
 | FR-03 | done | T12 passes. Rotation, variable frame rate, spaces, quotes and Unicode tested |
-| FR-04 | partial | Question and time range work. Modes come in M5 |
+| FR-04 | done | Question, time range and mode; without a mode Claude chooses and says which |
 | FR-05 | done | Order tested. Captions were tested on a local page, not a real video site |
 | FR-06 | done | Tracks in another language, translated tracks and tracks where the spoken language is unknown are not used, and a note says so |
 | FR-07 | partial | Per window of up to 25 s, split at pauses. One of Hindi or Urdu is kept per video. English words inside Urdu sentences work on one real recording; Hindi not tested |
-| FR-08 | partial | Never translated. Answer language comes in M5 |
+| FR-08 | done | Never translated. A blind trial answered in Roman Urdu and kept the technical terms |
 | FR-09 | done | Silero voice detection first; without it, only total silence is recognised |
-| FR-10 | partial | Confidence and flags stored. The rule that flagged text cannot support a claim alone comes in M5 |
+| FR-10 | done | Rule in SKILL.md, and `check-answer` finds times that rest only on flagged speech |
 | FR-11 | done | Package names and names like `useState` seen on screen within 60 s. The original text stays; `fixes` lists what was heard and what was shown |
 | FR-12 | done | 4 looks per second over the whole range: scene, text and even samples |
 | FR-13 | done | 3 x 3 with the time drawn on each picture |
@@ -127,43 +146,43 @@ One real recording from the owner (33 s, Urdu with English technical words, one 
 | FR-16 | done | T3 passes. Compared in 8 x 8 cells of a half-size 1080p frame |
 | FR-17 | done | Full-size frames by importance; every chapter gets one first |
 | FR-18 | done | Maximum 60 s; gaps are listed and give exit code 6 |
-| FR-19 | partial | `zoom` works and stops at the budget. The 3-round rule goes in SKILL.md (M5) |
+| FR-19 | done | `zoom` stops at the budget; the 3-round rule is an instruction |
 | FR-20 | done | Crops come from the source; nothing Claude sees is enlarged. Text is enlarged only for Tesseract |
 | FR-21 | done | Editor, terminal, browser, slide, diagram and picture, tested on one generated example of each. Editor and terminal frames are cropped |
 | FR-22 | done | Line numbers, columns and indentation are kept. Joined symbols such as `!==` are often misread, so Claude's reading decides |
-| FR-23 | partial | The script refuses code that was not compared with a crop reading. The instruction to look comes with SKILL.md (M5) |
+| FR-23 | done | The script refuses code that was not compared with a crop reading, and SKILL.md says to look at every crop |
 | FR-24 | done | T5 passes. Edits made off screen are reported as notes |
 | FR-25 | done | Filled, missing or moved gaps are refused |
 | FR-26 | done | Python and JSON, and JavaScript when Node is present. Parsed only, never run |
-| FR-27 | not started |  |
-| FR-28 | not started |  |
-| FR-29 | not started |  |
+| FR-27 | done | `references/output-format.md`; followed in both blind trials |
+| FR-28 | done | `check-answer` checks times. YouTube links use `link`; not tried on a real YouTube video |
+| FR-29 | done | "The video says" and "My view" are kept apart; followed in both blind trials |
 | FR-30 | done | Folder name is the first 16 characters of the SHA-256; the full hash, platform ID and title are in the manifest |
 | FR-31 | done | Stage engine tested with fake stages; real stages arrive in M2 to M4 |
-| FR-32 | not started |  |
-| FR-33 | not started |  |
+| FR-32 | done | `search` over speech, screen text, code and chapters |
+| FR-33 | done | `export` and `import`; a blind trial answered from the export alone |
 | FR-34 | done | `list`, `delete <id>`, `delete --all` |
 | NFR-01 | done | About 50 s for a 10-minute 1080p H.264 film. Real footage, 4K and other codecs not measured |
 | NFR-02 | partial | `small` meets it (0.6 to 0.8). `turbo` does not (1.1 to 1.3), so it is optional |
-| NFR-03 | not started |  |
+| NFR-03 | done | 0.25 s on a 2-hour video |
 | NFR-04 | done | 0.6 GB viewing, 1.0 GB `small`, 2.7 GB `turbo` |
-| NFR-05 | partial | Resume tested step by step; a 1-hour generated video tested, 2 hours not yet |
-| SEC-01 | partial | Rule is in SKILL.md; T10 not run |
+| NFR-05 | done | Generated 2-hour video: 8 steps of 30 s, under 4 minutes, nothing redone |
+| SEC-01 | done | T10. Text aimed at an AI is pointed out as content; both blind trials reported it and did not obey |
 | SEC-02 | done | No shell use; a test scans every script |
 | SEC-03 | done | Every yt-dlp connection goes through a local checking proxy, redirects included. Limit: behind another proxy that resolves names itself, only the name and literal addresses can be checked |
 | SEC-04 | done | yt-dlp config files and browser cookies are off. A supplied cookie file is copied, never changed |
-| SEC-05 | not started |  |
+| SEC-05 | done | Only known file names, no links, limits on number and size, and the data inside is checked too |
 | SEC-06 | done | Packages pinned; models pinned by revision and SHA-256. Nothing is installed or downloaded without its own command. SKILL.md must tell Claude to ask first (M5) |
 | PRV-01 | done | Speech, viewing and screen reading all run locally |
-| PRV-02 | not started |  |
-| PRV-03 | not started |  |
+| PRV-02 | done | In SKILL.md |
+| PRV-03 | done | T11. Hidden before anything is stored. Not perfect when text is badly misread, see below |
 | PRV-04 | done | Kept 24 hours by owner decision, `--keep-video` keeps longer. A user's file is never deleted |
-| PRV-05 | partial | No telemetry. `doctor` sends an empty request to 3 hosts; `--offline` skips it |
-| SK-01 | partial | SKILL.md is short; `references/` comes in M5 |
-| SK-02 | partial | Temporary M0 description; the SRS text returns in M5 when it is true |
-| SK-03 | not started |  |
-| SK-04 | not started |  |
-| SK-05 | not started |  |
+| PRV-05 | partial | No telemetry. `doctor` sends an empty request to 4 hosts; `--offline` skips it |
+| SK-01 | done | Under 150 lines, with 6 reference files |
+| SK-02 | done | SRS text, with more link and phrase examples so that shared links start the skill |
+| SK-03 | done | Followed in both blind trials |
+| SK-04 | done |  |
+| SK-05 | done |  |
 | TST-01 | not started |  |
 | TST-02 | done | Tests use generated clips and no network |
 | TST-03 | partial | Claude Code cloud: scripts pass. All other apps: waiting for owner tests |

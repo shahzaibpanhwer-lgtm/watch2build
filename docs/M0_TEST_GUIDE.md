@@ -2,6 +2,8 @@
 
 You need two files: `vidsense.zip` (the skill) and `vidsense-test.mp4` (a 6-second clip).
 
+If you installed an earlier `vidsense.zip`, replace it with the new one first.
+
 Menu names can differ slightly between app versions.
 
 ## A. Install once, on claude.ai in a browser
@@ -25,7 +27,13 @@ Skip any you do not have.
    ```
 
 4. Copy the `VIDSENSE M0 RESULT` block and add the app name, for example "iOS, from Photos".
-5. If the app refuses the video, copy the exact message or take a screenshot.
+5. Then send this in the same chat, and copy the answer too:
+
+   ```text
+   What is this video trying to say?
+   ```
+
+6. If the app refuses the video, copy the exact message or take a screenshot.
 
 ## C. Claude Code on your own computer
 

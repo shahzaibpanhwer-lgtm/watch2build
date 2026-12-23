@@ -7,6 +7,7 @@ import subprocess
 
 import index_store as store
 import ocr
+import redact
 import terms
 from ingest import as_input
 from zoom import BUDGETS, tokens
@@ -23,6 +24,11 @@ RUN_SHARE = 0.75    # part a run may use; the rest is for follow-up zooms
 CUES = re.compile(r"you can see|you see here|look at|right here|over here|on (?:the|my|your) screen|notice|this line|"
                   r"as shown|dekh|yaha[an]|देख|दिख|यहाँ|यहां|دیکھ|یہاں", re.I)
 TROUBLE = re.compile(r"\berrors?\b|exception|traceback|\bfail(?:s|ed|ure)?\b|\bcrash|\bbugs?\b|एरर|गलती|ایرر|غلطی|خرابی", re.I)
+FILLER = set("the and are was you your for not but its this that these those them they our out now get got all any can see too how why who "
+             "has had did does one two use used using way yes let lets okay first next last end then than when what where which while "
+             "will would should also only every each own way off per via may say says said want need make makes made "
+             "ہے ہیں اور کے کا کی کو میں سے نے پر یہ وہ تو بھی ایک اب کر کریں گے گا گی ہو ہم آپ اس ان جو نہیں کیا "
+             "है हैं और के का की को में से ने पर यह वह तो भी एक अब कर करें हम आप इस उस जो नहीं क्या".split())
 STOP = set("about after again also because been before being between could does doing from have having here into just like "
            "make more most only other over really same should some such than that their them then there these they thing this "
            "those through very want well were what when where which while will with would your going know".split())
@@ -263,14 +269,15 @@ def scan(ctx, progress):
 # --- stage 2: map ---
 
 def words_of(text):
-    return [w for w in re.findall(r"[^\W\d_][\w.+#-]{2,}", text.lower()) if w not in STOP]
+    return [w for w in (x.rstrip(".-") for x in re.findall(r"[^\W\d_][\w.+#-]{2,}", text.lower().replace(redact.MASK, " ")))
+            if len(w) > 2 and w not in STOP and w not in FILLER]
 
 
 def nearby(speech, a, b):
     return " ".join(s["text"] for s in speech if s["end"] >= a and s["start"] <= b)
 
 
-def score(row, dwell, speech, wanted, news=""):
+def score(row, dwell, speech, wanted, news="", trouble=False):
     """How much a picture deserves a closer look, 0 to 1. Also records why."""
     said = nearby(speech, row["since"] - 3, row["t"] + 3)
     why = []
@@ -287,7 +294,7 @@ def score(row, dwell, speech, wanted, news=""):
         value, why = value + 0.25, why + ["matches the question"]
     if row.get("kind") in ("editor", "terminal") and row["text"] > 0:
         value, why = value + 0.1, why + [row["kind"]]
-    if ocr.TROUBLE.search(news):
+    if trouble:
         value, why = value + 0.3, why + ["error on screen"]
     row["look"] = why
     return round(min(value, 1), 3)
@@ -384,14 +391,18 @@ def overview(ctx, progress):
     seen = store.read_rows(folder / "ocr.jsonl")
     terms.mark(speech, seen)
     store.write_rows(folder / "speech.jsonl", speech)
-    news, before = {}, set()        # lines of text that were not on the picture before
+    news, before, trouble = {}, set(), set()        # lines of text that were not on the picture before
     for r in rows:
         lines = {x.strip() for b in seen if b["frame"] == r["id"] for x in b["text"].split("\n")}
         if lines:
-            news[r["id"]], before = "\n".join(sorted(lines - before)), lines
+            news[r["id"]], before, old = "\n".join(sorted(lines - before)), lines, before
+            # error messages in a terminal or window, but not `catch (error)` in code or "Failed jobs" on a slide
+            if any(ocr.TROUBLE.search(x) for b in seen if b["frame"] == r["id"] and b["kind"] != "code" and
+                   (b["kind"] == "terminal" or r.get("kind") != "slide") for x in b["text"].split("\n") if x.strip() not in old):
+                trouble.add(r["id"])
     wanted = set(words_of(settings.get("question") or ""))
     for r, following in zip(rows, [*rows[1:], {"t": end}]):
-        r["score"] = score(r, following["t"] - r["t"], speech, wanted, news.get(r["id"], ""))
+        r["score"] = score(r, following["t"] - r["t"], speech, wanted, news.get(r["id"], ""), r["id"] in trouble)
     store.write_rows(folder / "frames.jsonl", rows)
     store.write_json(folder / "chapters.json", make_chapters(rows, speech, start, end))
 

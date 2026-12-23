@@ -14,7 +14,7 @@ from pathlib import Path
 
 import fetch
 
-HOSTS = ("pypi.org", "huggingface.co", "www.youtube.com")
+HOSTS = ("pypi.org", "huggingface.co", "www.youtube.com", "redirector.googlevideo.com")
 INSTALL = {
     "Darwin": "brew install ffmpeg",
     "Linux": "sudo apt install ffmpeg (or your distribution's equivalent)",
@@ -178,6 +178,8 @@ def unavailable(tools, network, models=()):
         out.append("YouTube links will usually fail: install Deno or Node.js, which yt-dlp needs for them.")
     if not network["www.youtube.com"].startswith(("answers", "not checked")):
         out.append("No YouTube URL download: www.youtube.com did not answer.")
+    elif not network.get("redirector.googlevideo.com", "answers").startswith(("answers", "not checked")):
+        out.append("No YouTube URL download: the servers with the videos (*.googlevideo.com) are blocked by the network settings here.")
     return out
 
 

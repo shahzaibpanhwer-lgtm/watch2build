@@ -299,7 +299,7 @@ class Retention(Site):
             os.utime(p, (old, old))
         self.call("list")
         self.assertEqual(list(folder.glob("video.*")), [])
-        self.assertEqual(self.call("run", self.url())[1]["reused"][-1], "look")      # index still answers
+        self.assertEqual(self.call("run", self.url())[1]["reused"][-1], "evidence")      # index still answers
         code, z = self.call("zoom", out["id"], "--at", "0", "--window", "0")
         self.assertEqual(code, 2)
         self.assertIn("again", z["error"])

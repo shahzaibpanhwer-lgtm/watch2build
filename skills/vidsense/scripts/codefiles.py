@@ -12,7 +12,9 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 import index_store as store
+import redact
 
+LABELS = ("verified", "partial", "unreadable")
 QUIET = 10          # seconds without an edit before the next edit starts a new version
 GAP = "[not visible in video]"
 GAP_LINE = re.compile(re.escape(GAP) + r"(?:\s*lines?\s*(\d+)(?:\s*-\s*(\d+))?)?", re.I)
@@ -36,6 +38,9 @@ def edited(old, new):
     a, b = old["text"], new["text"]
     if a is None or b is None or alike(a, b):
         return False
+    if old.get("wide") and new.get("wide") and abs(old["wide"] - new["wide"]) < 0.5 and len(key(a)) != len(key(b)) and \
+            min(old["conf"] or 0, new["conf"] or 0) < 0.7 and SequenceMatcher(None, key(a), key(b), autojunk=False).ratio() > 0.9:
+        return False        # one more letter without a longer line: misread, not typed
     return not (a and b and not re.search(r"\w", a + b))
 
 
@@ -235,11 +240,37 @@ def gaps_of(version, numbered):
 
 
 def changes(before, after):
-    """Lines added and removed between two versions."""
-    a, b = ([(x["col"], key(x["text"])) for p in v["parts"] for _, x in sorted(p.items()) if x["text"]] for v in (before, after))
-    ops = SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
-    return {"removed": sum(i2 - i1 for op, i1, i2, _, _ in ops if op != "equal"),
-            "added": sum(j2 - j1 for op, _, _, j1, j2 in ops if op != "equal")}
+    """How many lines were added and removed between two versions, as far as both show them."""
+    found = compare(before, after, True)
+    return {side: sum(len(c[side]) for c in found) for side in ("removed", "added")}
+
+
+def compare(before, after, numbered):
+    """The places that differ between two versions, as they were read. Lines that only one version has because the other
+    never showed that part of the file are no edit: they are given as not_shown_before or not_shown_after."""
+    a, b = ([(i, n, x) for i, p in enumerate(v["parts"]) for n, x in sorted(p.items()) if x["text"]] for v in (before, after))
+    ka, kb = ([(x["col"], key(x["text"]).translate(ALIKE)) for *_, x in rows] for rows in (a, b))
+    out = []
+
+    def hole(version, rows, i):
+        """Is there an unseen stretch just before row i?"""
+        (p, low), (q, high) = rows[i - 1][:2] if i else (0, 0), rows[i][:2] if i < len(rows) else (None, None)
+        if q is None:
+            return True
+        return p != q or any(n not in version["parts"][p] or version["parts"][p][n]["text"] is None for n in range(low + 1, high))
+
+    def rows(items):
+        return [{"line": n if numbered else None, "text": " " * x["col"] + x["text"]} for _, n, x in items]
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, ka, kb, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        entry = {"removed": rows(a[i1:i2]), "added": rows(b[j1:j2])}
+        if op == "insert" and hole(before, a, i1):
+            entry = {"removed": [], "added": [], "not_shown_before": [b[j1][1], b[j2 - 1][1]] if numbered else True}
+        elif op == "delete" and hole(after, b, j1):
+            entry = {"removed": [], "added": [], "not_shown_after": [a[i1][1], a[i2 - 1][1]] if numbered else True}
+        out.append(entry)
+    return out
 
 
 def build(ctx, progress):
@@ -379,6 +410,8 @@ def check(version, numbered, name, text, confirmed=()):
         if n in confirmed:
             continue
         wrong_length = measure and measure(draft, line)
+        if redact.MASK in line and draft["text"] and redact.MASK in draft["text"]:
+            continue        # hidden in both readings; its length would only tell about the secret
         if draft["text"] is None or key(draft["text"]) != key(line) or line.strip() and len(lead) != draft["col"] or wrong_length:
             shown = None if draft["text"] is None else " " * draft["col"] + draft["text"] if draft["text"] else ""
             differ.append({"line": n, "yours": line, "tesseract": shown, "draft": draft, "indent": len(lead) == draft["col"]})

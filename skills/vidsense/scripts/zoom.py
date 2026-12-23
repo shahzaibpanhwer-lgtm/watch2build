@@ -62,11 +62,14 @@ def plan(rows, chapters, media, spare):
 def useful(ocr, media):
     """The part with code and terminal output for each picture, when that is clearly smaller than the picture."""
     width, height, out = media["width"], media["height"], {}
-    boxes = {}
-    for b in ocr:
-        if b["kind"] in ("code", "terminal") and b["text"].count("\n") >= 2:
+    boxes, coded = {}, {b["frame"] for b in ocr if b["kind"] == "code"}
+    for b in ocr:       # without an editor, all text counts
+        if b["kind"] in ("code", "terminal") and b["text"].count("\n") >= 2 or b["frame"] not in coded and b["conf"] >= 0.4:
             boxes.setdefault(b["frame"], []).append(b["box"])
+    kinds = {b["frame"] for b in ocr if b["kind"] in ("code", "terminal") and b["text"].count("\n") >= 2}
     for frame, found in boxes.items():
+        if frame not in kinds:
+            continue
         x1, y1 = min(b[0] for b in found) - width // 24, min(b[1] for b in found) - height // 18      # with line numbers and name
         x2, y2 = max(b[0] + b[2] for b in found) + width // 48, max(b[1] + b[3] for b in found) + height // 36
         x1, y1, x2, y2 = max(0, x1), max(0, y1), min(width, x2), min(height, y2)
@@ -84,6 +87,7 @@ def look(ctx, progress):
         shutil.rmtree(folder / "frames", ignore_errors=True)
         view["frames"], view["tokens"] = [], sum(s["tokens"] for s in view["sheets"])
         manifest.pop("zoom_tokens", None)
+        manifest.pop("counted", None)
         rows, chapters = store.read_rows(folder / "frames.jsonl"), store.read_json(folder / "chapters.json")
         picks = plan(rows, chapters, media, int(view["budget_tokens"] * RUN_SHARE) - view["tokens"])
         areas = useful(store.read_rows(folder / "ocr.jsonl"), media)
