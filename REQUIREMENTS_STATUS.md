@@ -136,6 +136,7 @@ Installing from GitHub with `claude plugin install vidsense --marketplace shahza
 |---|---|
 | Two public MP4 links on Hugging Face, one through a blind trial | pass: downloaded and processed |
 | YouTube from this cloud session | not working: it sometimes asks for a bot check, and the video servers (`googlevideo.com`) are not allowed by this environment |
+| A YouTube Short on claude.ai, tried by the owner (24 December 2026) | not working: refused with error 403, most likely by YouTube. It said so and did not guess |
 | YouTube from the owner's computer | not tested |
 
 | Test | Result |

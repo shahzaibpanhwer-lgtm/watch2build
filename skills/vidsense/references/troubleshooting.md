@@ -13,7 +13,7 @@
 
 Never use the user's browser cookies by yourself. If the user gives a cookie file for a video of their own, use `--cookies <file>`.
 
-YouTube needs `www.youtube.com` and `*.googlevideo.com`.
+YouTube needs `www.youtube.com` and `*.googlevideo.com`. Even when both are allowed, YouTube can refuse cloud computers, as in the Claude apps. Then the link usually has to be opened in Claude Code on the user's own computer, or the file attached.
 
 ## The app does not accept the video
 

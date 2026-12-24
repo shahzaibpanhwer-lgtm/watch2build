@@ -25,6 +25,8 @@ REASONS = (  # first match wins
     (r"live event|is_live|premieres? in", "Live streams are not supported."),
     (r"unsupported url|no video", "No supported video was found at this address."),
     (r"404|not found|unavailable|removed", "The video is unavailable or was removed."),
+    (r"http error 403", "The site refused to send the video (error 403). Sites such as YouTube often refuse cloud computers; the same "
+                        "link may work in Claude Code on the user's own computer."),
     (r"tunnel connection failed|403|forbidden", "This environment or the site refused the connection."),
     (r"resolve|timed out|unreachable|refused|502", "The site could not be reached."),
 )

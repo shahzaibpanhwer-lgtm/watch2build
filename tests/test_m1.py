@@ -246,6 +246,8 @@ class UrlSafety(Home):
     def test_errors_are_one_sentence_and_ask_for_the_file(self):
         for log, word in (("ERROR: Sign in to confirm you’re not a bot", "bot"), ("ERROR: This video is DRM protected", "DRM"),
                           ("ERROR: Private video. Sign in", "login"), ("ERROR: Unsupported URL: x", "supported"),
+                          ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "The site refused"),
+                          ("ERROR: Tunnel connection failed: 403 Forbidden", "This environment or the site"),
                           ("ERROR: weird", "could not be downloaded")):
             text = fetch.explain(log)
             self.assertIn(word, text)
