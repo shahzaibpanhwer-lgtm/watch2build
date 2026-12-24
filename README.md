@@ -47,8 +47,8 @@ The first time, Claude asks before it adds the Python packages (about 400 MB, in
 ### Claude on the web, desktop and phone
 
 1. Download [`vidsense.zip`](vidsense.zip).
-2. On claude.ai, turn on **Settings > Capabilities > Code execution and file creation**.
-3. Open **Customize > Skills**, choose **+**, then **Upload a skill**, and pick the ZIP. Menu names can differ between versions.
+2. On claude.ai, open **Settings > Capabilities** and turn on **Create and edit files**. If you do not see it, your organization may manage it; go on to the next step.
+3. Open **Plugins**, choose **Add**, then **Upload plugin**, and pick the ZIP. Menu names can differ between versions.
 4. Start a new chat, attach a video and ask about it.
 
 These apps may not let the skill reach YouTube or download the speech model. Then attach the video file, and a subtitle file if you have one. For a long video, use the next section.

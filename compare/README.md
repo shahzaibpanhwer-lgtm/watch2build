@@ -2,7 +2,7 @@
 
 **Result: both gave nearly the same answers. vidsense got 40 of 41 points, claude-video 39 of 41.** vidsense needed about a third less time. The number of tokens was about the same.
 
-Date: 23 December 2026. [claude-video](https://github.com/bradautomates/claude-video) 0.3.2, commit `03ceb42`, against vidsense as it was before M6 (commit `cb794cf`).
+Date: 23 December 2026. [claude-video](https://github.com/bradautomates/claude-video) 0.3.2, commit `03ceb42`, against vidsense as it was before M6 (commit `29a58f3`).
 
 ## Points
 

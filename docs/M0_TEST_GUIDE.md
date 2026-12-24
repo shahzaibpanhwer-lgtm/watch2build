@@ -8,8 +8,8 @@ Menu names can differ slightly between app versions.
 
 ## A. Install once, on claude.ai in a browser
 
-1. Open **Settings > Capabilities** and turn on **Code execution and file creation**. On a Team or Enterprise plan, an owner does this.
-2. Open **Customize > Skills**, choose **+**, then **Upload a skill**. In some versions this is **Plugins > Add > Upload plugin**.
+1. Open **Settings > Capabilities** and turn on **Create and edit files**. On a Team or Enterprise plan, an owner does this.
+2. Open **Plugins > Add > Upload plugin**. In some versions this is **Customize > Skills > + > Upload a skill**.
 3. Choose `vidsense.zip` and make sure the skill is turned on.
 
 If the upload is refused, copy the exact error. That is a result too.
