@@ -135,7 +135,7 @@ Installing from GitHub with `claude plugin install vidsense --marketplace shahza
 | Link | Result |
 |---|---|
 | Two public MP4 links on Hugging Face, one through a blind trial | pass: downloaded and processed |
-| YouTube from this cloud session | not working: it sometimes asks for a bot check, and the video servers (`googlevideo.com`) are not allowed by this environment |
+| The same Short from this cloud session, after two of YouTube's video servers were allowed (24 December 2026) | works sometimes: vidsense's downloader fetched it once (48 s, original English sound), other tries ended in a bot check. That copy was then processed as a file in 28 s: 18 lines of speech, 33 pictures, no warnings. The whole way from link to answer in one go has not succeeded yet |
 | A YouTube Short on claude.ai, tried by the owner (24 December 2026) | not working: refused with error 403, most likely by YouTube. It said so and did not guess |
 | YouTube from the owner's computer | not tested |
 
@@ -194,7 +194,7 @@ Installing from GitHub with `claude plugin install vidsense --marketplace shahza
 | FR-25 | done | Filled, missing or moved gaps are refused |
 | FR-26 | done | Python and JSON, and JavaScript when Node is present. Parsed only, never run |
 | FR-27 | done | `references/output-format.md`; followed in both blind trials |
-| FR-28 | done | `check-answer` checks times. YouTube links use `link`; not tried on a real YouTube video |
+| FR-28 | done | `check-answer` checks times. YouTube links use `link`; not tried on a finished run from a real YouTube link |
 | FR-29 | done | "The video says" and "My view" are kept apart; followed in both blind trials |
 | FR-30 | done | Folder name is the first 16 characters of the SHA-256; the full hash, platform ID and title are in the manifest |
 | FR-31 | done | Stage engine tested with fake stages; real stages arrive in M2 to M4 |

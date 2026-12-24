@@ -17,8 +17,9 @@ import netguard
 import redact
 
 ASK = " Please attach the video file instead."
+BOT_CHECK = r"not a bot|captcha|429|too many requests"
 REASONS = (  # first match wins
-    (r"not a bot|captcha|429|too many requests", "The site asked for a bot check or is limiting requests."),
+    (BOT_CHECK, "The site asked for a bot check or is limiting requests."),
     (r"drm", "The video is DRM protected."),
     (r"private video|sign in|log ?in|members.only|cookies|account|password", "The video needs a login."),
     (r"country|region|geo", "The site does not offer this video in this location."),
@@ -75,10 +76,13 @@ def check_url(url):
         pass  # the download reports an unreachable site
 
 
+def last_error(log):
+    return ([line for line in log.splitlines() if "ERROR" in line] or [log])[-1]
+
+
 def explain(log):
-    errors = [line for line in log.splitlines() if "ERROR" in line] or [log]
     for pattern, sentence in REASONS:
-        if re.search(pattern, errors[-1], re.I):
+        if re.search(pattern, last_error(log), re.I):
             return sentence + ASK
     return "The video could not be downloaded." + ASK
 
@@ -156,7 +160,7 @@ def download(url, folder, deadline, cookies=None):
         return "partial", None
     if guard.blocked:
         return "failed", "The address led to a private or local network, so it was blocked." + ASK
-    if code and guard.refused:
+    if code and guard.refused and not re.search(BOT_CHECK, last_error(text), re.I):   # then the site itself said no
         return "failed", ("The network settings here block the server that stores this video." + ASK, allow_name(guard.refused[-1]))
     if code:
         return "failed", explain(text)

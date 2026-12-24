@@ -72,7 +72,7 @@ Only things that were tested are marked as working.
 | Claude Code on macOS and Windows | Not tested yet |
 | claude.ai in a browser, Claude Desktop chat, iOS, Android | Not tested yet. [Test guide](docs/M0_TEST_GUIDE.md) |
 | Direct links to a video file | **Works** |
-| YouTube and other video sites | Not tested with a real download yet: the test computer blocks their video servers |
+| YouTube and other video sites | Unreliable from cloud computers: one real YouTube Short was downloaded once, other tries were refused. Not tested yet on a home computer |
 
 | Speech | Words wrong in a public test (FLEURS) |
 |---|---|

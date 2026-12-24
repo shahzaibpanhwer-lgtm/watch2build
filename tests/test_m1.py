@@ -243,6 +243,15 @@ class UrlSafety(Home):
                   "https://www.youtube.com/shorts/abcdefghijk"):
             self.assertEqual(fetch.canonical(u), want)
 
+    def test_a_bot_check_is_not_blamed_on_the_network_settings(self):
+        guard = mock.Mock(blocked=[], refused=["www.google.com"])
+        for log, word in (("ERROR: Sign in to confirm you’re not a bot", "bot check"),
+                          ("ERROR: Tunnel connection failed: 403 Forbidden", "network settings")):
+            with mock.patch.object(fetch, "run_ytdlp", return_value=(1, log, guard)):
+                status, why = fetch.download("https://example.com/v", self.dir, 0)
+            self.assertEqual(status, "failed")
+            self.assertIn(word, why if isinstance(why, str) else why[0])
+
     def test_errors_are_one_sentence_and_ask_for_the_file(self):
         for log, word in (("ERROR: Sign in to confirm you’re not a bot", "bot"), ("ERROR: This video is DRM protected", "DRM"),
                           ("ERROR: Private video. Sign in", "login"), ("ERROR: Unsupported URL: x", "supported"),
