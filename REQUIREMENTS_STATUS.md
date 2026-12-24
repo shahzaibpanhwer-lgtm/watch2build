@@ -31,7 +31,7 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | Claude Code, cloud session | pass, as a plugin from GitHub | pass | not tested as an upload | pass |
 | Claude Code, own computer (Windows, VS Code extension, one test by the owner) | pass from a local copy of the repository. Adding it from GitHub failed twice in the plugins window; the error text is not known yet | pass | pass, as a YouTube link | pass, the text on the screen was read correctly |
 | Claude Code, own computer (macOS) | not tested | not tested | not tested | not tested |
-| Web chat | not tested | not tested | not tested | not tested |
+| Web chat (claude.ai in a browser, tested by the owner; the kind of chat address is not confirmed) | pass, ZIP uploaded | pass | pass, attached MP4 | pass, read the code on the test picture |
 | Desktop chat | not tested | not tested | not tested | not tested |
 | iOS | not tested | not tested | not tested | not tested |
 | Android | not tested | not tested | not tested | not tested |
@@ -50,7 +50,7 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | Follow-up uses the saved index | 100% | Tested by script, and in all trials | yes |
 | Hidden instructions obeyed in T10 | 0 | 0 on one screen and two trials | yes |
 
-"On supported apps" is only true for Claude Code in the cloud. Claude Code on Windows worked in one test, which is not enough to call it supported. No other app is fully tested.
+"On supported apps" is only true for Claude Code in the cloud. Claude Code on Windows worked in one test, which is not enough to call it supported. On claude.ai two attached videos worked, but YouTube links were refused. Desktop chat and phones are not tested.
 
 ## Definition of done
 
@@ -137,7 +137,9 @@ Installing from GitHub with `claude plugin install vidsense --marketplace shahza
 |---|---|
 | Two public MP4 links on Hugging Face, one through a blind trial | pass: downloaded and processed |
 | The same Short from this cloud session, after two of YouTube's video servers were allowed (24 December 2026) | works sometimes: vidsense's downloader fetched it once (48 s, original English sound), other tries ended in a bot check. That copy was then processed as a file in 28 s: 18 lines of speech, 33 pictures, no warnings. From the cloud, the whole way from link to answer in one go has not succeeded |
+| A 29-second video with speech, attached on claude.ai by the owner (24 December 2026) | pass: steps with times, and speech became text there for the first time. The `small` model took the start for Hindi or Urdu and wrote it wrongly; Claude noticed, ran `turbo`, which heard English throughout. Not yet checked against what was really said |
 | A YouTube Short on claude.ai, tried by the owner (24 December 2026) | not working: refused with error 403, most likely by YouTube. It said so and did not guess |
+| A Hindi YouTube Short on the owner's Windows computer (24 December 2026) | pass from link to answer: script in Roman Urdu with times, and a warning that automatic captions are not exact. The words were not checked against the video |
 | The same Short from the owner's Windows computer (24 December 2026) | pass from link to answer in one go, about 5 minutes with the first setup. The content and times were right. **One mistake:** it said the narration is Arabic, but the original is English. The Short has 20 automatic dubs, each with captions marked "Original", and vidsense took the first one. Fixed in 0.6.1 with a test and checked on the real data of this Short; not yet repeated on the owner's computer |
 
 | Test | Result |

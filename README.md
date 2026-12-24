@@ -73,7 +73,8 @@ Only things that were tested are marked as working.
 | Claude Code in the cloud (Linux) | **Works.** All automatic tests and trials with fresh Claude sessions ran here |
 | Claude Code on Windows (VS Code extension) | **Worked in one test**, with a YouTube Short. The automatic tests have not run there |
 | Claude Code on macOS | Not tested yet |
-| claude.ai in a browser, Claude Desktop chat, iOS, Android | Not tested yet. [Test guide](docs/M0_TEST_GUIDE.md) |
+| claude.ai in a browser | **Worked in two tests** with an attached video, one of them with speech. A YouTube link was refused |
+| Claude Desktop chat, iOS, Android | Not tested yet. [Test guide](docs/M0_TEST_GUIDE.md) |
 | Direct links to a video file | **Works** |
 | YouTube and other video sites | Unreliable from cloud computers: one real YouTube Short was downloaded once, other tries were refused. On a home computer, one Short worked from link to answer; other sites are not tested |
 
