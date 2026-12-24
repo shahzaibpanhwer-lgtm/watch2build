@@ -1,6 +1,6 @@
 {
   "name": "vidsense",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Understand a video from a file, path or URL: what it is trying to say with timestamped evidence, on-screen code, commands and errors, and answers to follow-up questions.",
   "author": {"name": "shahzaib panhwer"},
   "homepage": "https://github.com/shahzaibpanhwer-lgtm/watch2build",

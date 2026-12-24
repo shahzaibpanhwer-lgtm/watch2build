@@ -79,6 +79,20 @@ class Captions(unittest.TestCase):
         self.assertEqual(got["tracks"], [])
         self.assertIn("unknown", got["note"])
 
+    def test_a_dubbed_video_uses_the_captions_of_the_downloaded_audio(self):
+        # Real case: a YouTube Short with 20 automatic dubs. Each dub has an "-orig" track, and Arabic came first.
+        dubs = {k: [{"url": "x?lang=" + k}] for k in ("ar-orig", "ar", "en", "bn-orig", "en-orig", "hi-orig")}
+        pick = captions.choose_tracks
+        got = pick({"language": "en-US", "automatic_captions": dubs})
+        self.assertEqual([(t["key"], t["lang"]) for t in got["tracks"]], [("en-orig", "en")])
+        got = pick({"language": "en-US", "subtitles": {"ar": [{}], "en": [{}]}, "automatic_captions": dubs})
+        self.assertEqual([t["key"] for t in got["tracks"]], ["en", "en-orig"])
+        got = pick({"language": None, "subtitles": {"ar": [{}]}, "automatic_captions": dubs})
+        self.assertEqual(got["tracks"], [])
+        self.assertIn("dubs", got["note"])
+        translated = {**dubs, "fr": [{"url": "x?lang=uk&tlang=fr"}]}
+        self.assertEqual(pick({"language": "fr", "automatic_captions": translated})["tracks"], [])
+
     def test_regional_variant_matches(self):
         got = captions.choose_tracks({"language": "en", "subtitles": {"en-GB": [{}]}})
         self.assertEqual(got["tracks"][0]["key"], "en-GB")

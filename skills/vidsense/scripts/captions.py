@@ -48,8 +48,15 @@ def choose_tracks(raw):
     it would be a translation or belong to a dub. Returns {"tracks": [...], "note": sentence or None}."""
     human = [k for k in raw.get("subtitles") or {} if k != "live_chat"]
     auto = raw.get("automatic_captions") or {}
-    original = next((k for k in auto if k.endswith("-orig")), None)
-    spoken = base(original or raw.get("language"))
+    originals = [k for k in auto if k.endswith("-orig")]
+    audio = base(raw.get("language"))   # the language of the audio track that was downloaded
+    if len(originals) > 1:              # automatic dubs: every dub has its own "-orig" captions
+        originals = [k for k in originals if base(k) == audio]
+        if not audio:
+            return {"tracks": [], "note": "This video has dubs in several languages and the site does not say which one "
+                                          "was downloaded, so its captions were not used."}
+    original = originals[0] if originals else None
+    spoken = base(original) or audio
     if not spoken:
         note = f"Captions exist in {', '.join(human[:5])}, but the spoken language is unknown, so they were not used."
         return {"tracks": [], "note": note if human else None}

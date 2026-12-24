@@ -4,7 +4,7 @@ description: Understand a video from a file, path or URL. Explains what the vide
 license: MIT
 compatibility: Needs Python 3.10+ and ffmpeg. Works in Claude Code and in Claude apps with code execution enabled.
 metadata:
-  version: 0.6.0
+  version: 0.6.1
 ---
 
 # vidsense

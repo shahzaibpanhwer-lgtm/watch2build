@@ -24,7 +24,7 @@ You need [Claude Code](https://code.claude.com/docs/en/quickstart) and Python 3.
    |---|---|
    | macOS | `brew install python ffmpeg tesseract tesseract-lang` |
    | Ubuntu, Debian | `sudo apt install ffmpeg tesseract-ocr tesseract-ocr-urd tesseract-ocr-hin python3-venv` |
-   | Windows | `winget install --id Gyan.FFmpeg --exact`, then `winget install --id UB-Mannheim.TesseractOCR --exact`, then open a new terminal |
+   | Windows | `winget install --id Gyan.FFmpeg --exact`, then `winget install --id UB-Mannheim.TesseractOCR --exact`, for YouTube also `winget install --id DenoLand.Deno --exact`, then close and reopen the terminal or VS Code |
 
 2. In Claude Code, add the plugin:
 
@@ -33,6 +33,8 @@ You need [Claude Code](https://code.claude.com/docs/en/quickstart) and Python 3.
    ```
 
    In older versions of Claude Code, use two steps: `/plugin marketplace add shahzaibpanhwer-lgtm/watch2build`, then `/plugin install vidsense@watch2build`.
+
+   In the VS Code extension, type `/plugins`, add `shahzaibpanhwer-lgtm/watch2build` on the **Marketplaces** tab, then install **vidsense** on the **Plugins** tab. If adding it fails, run `git clone https://github.com/shahzaibpanhwer-lgtm/watch2build` and add the path of that folder instead.
 
 3. Start a new session and ask about a video:
 
@@ -69,10 +71,11 @@ Only things that were tested are marked as working.
 | Where | Result |
 |---|---|
 | Claude Code in the cloud (Linux) | **Works.** All automatic tests and trials with fresh Claude sessions ran here |
-| Claude Code on macOS and Windows | Not tested yet |
+| Claude Code on Windows (VS Code extension) | **Worked in one test**, with a YouTube Short. The automatic tests have not run there |
+| Claude Code on macOS | Not tested yet |
 | claude.ai in a browser, Claude Desktop chat, iOS, Android | Not tested yet. [Test guide](docs/M0_TEST_GUIDE.md) |
 | Direct links to a video file | **Works** |
-| YouTube and other video sites | Unreliable from cloud computers: one real YouTube Short was downloaded once, other tries were refused. Not tested yet on a home computer |
+| YouTube and other video sites | Unreliable from cloud computers: one real YouTube Short was downloaded once, other tries were refused. On a home computer, one Short worked from link to answer; other sites are not tested |
 
 | Speech | Words wrong in a public test (FLEURS) |
 |---|---|

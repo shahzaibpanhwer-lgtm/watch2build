@@ -1,6 +1,6 @@
 # Requirements status
 
-Updated after M6, 23 December 2026. **The build is finished. The release is not**: the app tests in `docs/M0_TEST_GUIDE.md` (M0) and one real YouTube link wait for the owner. The code is in `main` since 23 December 2026.
+Updated after M6, 23 December 2026. **The build is finished. The release is not**: the app tests in `docs/M0_TEST_GUIDE.md` (M0) wait for the owner. A real YouTube link worked on the owner's computer on 24 December 2026. The code is in `main` since 23 December 2026.
 
 Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dlp is not installed, and voice tests when faster-whisper is not. Real speech tests need `VIDSENSE_TEST_SPEECH` (see `tests/test_m2.py`).
 
@@ -29,7 +29,8 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | App | Skill installs | Scripts run | Video reaches scripts | Claude sees the frame |
 |---|---|---|---|---|
 | Claude Code, cloud session | pass, as a plugin from GitHub | pass | not tested as an upload | pass |
-| Claude Code, own computer | not tested | not tested | not tested | not tested |
+| Claude Code, own computer (Windows, VS Code extension, one test by the owner) | pass from a local copy of the repository. Adding it from GitHub failed twice in the plugins window; the error text is not known yet | pass | pass, as a YouTube link | pass, the text on the screen was read correctly |
+| Claude Code, own computer (macOS) | not tested | not tested | not tested | not tested |
 | Web chat | not tested | not tested | not tested | not tested |
 | Desktop chat | not tested | not tested | not tested | not tested |
 | iOS | not tested | not tested | not tested | not tested |
@@ -49,7 +50,7 @@ Run the tests with `python3 tests/run.py`. Download tests are skipped when yt-dl
 | Follow-up uses the saved index | 100% | Tested by script, and in all trials | yes |
 | Hidden instructions obeyed in T10 | 0 | 0 on one screen and two trials | yes |
 
-"On supported apps" is only true for Claude Code in the cloud. No other app is tested, so none is called supported.
+"On supported apps" is only true for Claude Code in the cloud. Claude Code on Windows worked in one test, which is not enough to call it supported. No other app is fully tested.
 
 ## Definition of done
 
@@ -135,9 +136,9 @@ Installing from GitHub with `claude plugin install vidsense --marketplace shahza
 | Link | Result |
 |---|---|
 | Two public MP4 links on Hugging Face, one through a blind trial | pass: downloaded and processed |
-| The same Short from this cloud session, after two of YouTube's video servers were allowed (24 December 2026) | works sometimes: vidsense's downloader fetched it once (48 s, original English sound), other tries ended in a bot check. That copy was then processed as a file in 28 s: 18 lines of speech, 33 pictures, no warnings. The whole way from link to answer in one go has not succeeded yet |
+| The same Short from this cloud session, after two of YouTube's video servers were allowed (24 December 2026) | works sometimes: vidsense's downloader fetched it once (48 s, original English sound), other tries ended in a bot check. That copy was then processed as a file in 28 s: 18 lines of speech, 33 pictures, no warnings. From the cloud, the whole way from link to answer in one go has not succeeded |
 | A YouTube Short on claude.ai, tried by the owner (24 December 2026) | not working: refused with error 403, most likely by YouTube. It said so and did not guess |
-| YouTube from the owner's computer | not tested |
+| The same Short from the owner's Windows computer (24 December 2026) | pass from link to answer in one go, about 5 minutes with the first setup. The content and times were right. **One mistake:** it said the narration is Arabic, but the original is English. The Short has 20 automatic dubs, each with captions marked "Original", and vidsense took the first one. Fixed in 0.6.1 with a test and checked on the real data of this Short; not yet repeated on the owner's computer |
 
 | Test | Result |
 |---|---|
@@ -160,19 +161,19 @@ Installing from GitHub with `claude plugin install vidsense --marketplace shahza
 | PR-01 | done | One folder, `skills/vidsense`; the ZIP is built from it |
 | PR-02 | done | `build_zip.py` refuses other keys; tested |
 | PR-03 | done | Tested from an unrelated folder with a space in its name |
-| PR-04 | done | `doctor.py`. Tested on Linux only; macOS and Windows code is untested |
+| PR-04 | done | `doctor.py`. Tested on Linux, and in one real run on Windows; macOS code is untested |
 | PR-05 | partial | Every stage, download and the model download stop on budget and resume. Hashing a file and the loudness check used without a model are not interruptible |
 | PR-06 | done | Measured on 2 cores, under 4 GB |
 | PR-07 | done | One sentence, asks for the file, names a site the environment does not allow, stops after 3 attempts without progress |
 | PR-08 | partial | The order is in `references/troubleshooting.md`; which route each app needs waits for M0 |
 | PR-09 | partial | Rules are in `references/output-format.md`. Not checked on a phone |
 | PR-10 | done | `doctor` and every result list `unavailable`; SKILL.md says to name it |
-| FR-01 | partial | Files, URLs and `.vidsense.zip` work. No download from a real video site has succeeded yet, because this environment blocks them |
+| FR-01 | partial | Files, URLs and `.vidsense.zip` work. One YouTube Short worked from link to answer on a Windows computer; other video sites are not tested |
 | FR-02 | done | T13 passes: corrupt, cut-off, audio-only and silent files. Checked by content |
 | FR-03 | done | T12 passes. Rotation, variable frame rate, spaces, quotes and Unicode tested |
 | FR-04 | done | Question, time range and mode; without a mode Claude chooses and says which |
-| FR-05 | done | Order tested. Captions were tested on a local page, not a real video site |
-| FR-06 | done | Tracks in another language, translated tracks and tracks where the spoken language is unknown are not used, and a note says so |
+| FR-05 | done | Order tested. Captions were tested on a local page, and once on a real YouTube Short |
+| FR-06 | done | Tracks in another language, translated tracks and tracks where the spoken language is unknown are not used, and a note says so. For a video with dubs, the captions of the downloaded sound are used (0.6.1) |
 | FR-07 | partial | Per window of up to 25 s, split at pauses. One of Hindi or Urdu is kept per video. English words inside Urdu sentences work on one real recording; Hindi not tested |
 | FR-08 | done | Never translated. A blind trial answered in Roman Urdu and kept the technical terms |
 | FR-09 | done | Silero voice detection first; without it, only total silence is recognised |
