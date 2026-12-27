@@ -71,3 +71,85 @@ These problems of vidsense were fixed after this test, in version 0.6.0. The poi
    ```
 
 The answers of this run are in [answers](answers).
+
+# Speech benchmark: Whisper baselines vs IndicConformer and IndicWhisper
+
+[`speech_bench.py`](speech_bench.py) measures word and character error on the FLEURS test
+split, so a new speech model can be compared with the current ones on the same clips and the
+same text normalization. It is a developer tool and **uses the network** (it downloads FLEURS
+and the models from Hugging Face); it is not sandboxed by `netguard`.
+
+It reports, per engine and language, over N FLEURS-test clips: **WER** (word error rate),
+**CER** (character error rate, which matters more than WER for Urdu and Hindi), and **RTF**
+(median seconds of compute per second of audio; lower is faster).
+
+Engines: `small` and `turbo` are the skill's own faster-whisper models (it reuses a copy
+already in `~/.vidsense/models` when there is one). `indicconformer` is AI4Bharat's
+`indic-conformer-600m-multilingual` (CTC), which covers both Urdu and Hindi. `indicwhisper`
+is `vasista22/whisper-hindi-large-v2`.
+
+Two honest limits, which the report also marks:
+
+- **IndicWhisper has no Urdu checkpoint**, so it is skipped for Urdu. For Urdu the comparison
+  is IndicConformer against the Whisper baselines only.
+- **IndicWhisper's Hindi FLEURS number is optimistic:** FLEURS train+dev is in its training
+  data, so its FLEURS-test result is not a clean comparison with the others.
+
+The normalization is defined in `normalize()` and differs from the undocumented one behind the
+36%/42% figures in `REQUIREMENTS_STATUS.md`. Numbers from one run of this harness are
+comparable with each other; numbers across different normalizers are not.
+
+## Run it
+
+Install only what you benchmark:
+
+```bash
+pip install "datasets>=2.18" soundfile librosa      # dataset + audio
+pip install faster-whisper                          # small / turbo
+pip install torch torchaudio transformers           # indicconformer / indicwhisper
+# pip install jiwer indic-nlp-library                # optional; built-ins used otherwise
+```
+
+`indic-conformer-600m-multilingual` may be gated on Hugging Face: open its model page, accept
+the licence, then `huggingface-cli login` once, or the engine is reported as skipped.
+
+Baseline reference on a small slice (fast, CPU is fine):
+
+```bash
+python3 compare/speech_bench.py --engines small,turbo --langs ur,hi --limit 20
+```
+
+The two candidates (IndicConformer is slow on CPU; use a GPU for the whole split):
+
+```bash
+python3 compare/speech_bench.py --engines indicconformer --langs ur,hi --out indicconformer.json
+python3 compare/speech_bench.py --engines indicwhisper   --langs hi    --out indicwhisper.json
+```
+
+Drop `--limit` to run the whole test split. Results print as a table and, with `--out`, save
+as JSON.
+
+## Baseline results
+
+The Whisper baselines, measured by this harness. **20 FLEURS-test clips per language, on a
+Windows CPU box (int8), with the normalization in `normalize()`.** These are the line that a
+new speech model has to beat.
+
+| Engine | Language | Clips | WER % | CER % | RTF (CPU) |
+|---|---|---:|---:|---:|---:|
+| `small` (default) | Urdu | 20 | 36.2 | 15.2 | 0.71 |
+| `small` (default) | Hindi | 20 | 60.0 | 30.4 | 0.88 |
+| `turbo` (optional) | Urdu | 20 | 22.5 | 9.0 | 2.61 |
+| `turbo` (optional) | Hindi | 20 | 31.9 | 10.7 | 2.85 |
+
+- **Urdu matches the figures in `REQUIREMENTS_STATUS.md`** (`small` 36%, `turbo` 22%), which
+  validates the harness. Hindi comes out worse here than the 42%/23% there, because this is a
+  different 20-clip slice and the normalizer is defined differently; numbers are comparable
+  within this harness, not across normalizers.
+- `turbo` roughly halves Hindi WER and is about a third lower on Urdu, but costs ~3-4x the
+  compute: ~2.6-2.9x real time on CPU here, against `small`'s ~0.7-0.9x.
+- CER is far below WER (e.g. `turbo` Urdu 9%, Hindi 11%), so most errors are small spelling
+  slips rather than whole wrong words.
+- **The bar for a new model is `turbo`: Urdu 22.5% / Hindi 31.9% WER.** IndicConformer and
+  IndicWhisper rows go here once they have been run (IndicConformer needs an `huggingface-cli
+  login` first; its repo is gated).
