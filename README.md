@@ -125,6 +125,12 @@ python3 build_zip.py
 
 The first runs every test, the second makes `vidsense.zip` again after a change. [SRS.md](SRS.md) has the requirements and [REQUIREMENTS_STATUS.md](REQUIREMENTS_STATUS.md) shows what is done and what is still open.
 
+To compare speech models on the FLEURS test set (word and character error against the current `small` and `turbo`, with candidates such as IndicConformer and IndicWhisper), see [`compare/README.md`](compare/README.md#speech-benchmark-whisper-baselines-vs-indicconformer-and-indicwhisper):
+
+```bash
+python3 compare/speech_bench.py --engines small,turbo --langs ur,hi --limit 20
+```
+
 ## Credits
 
 Made by shahzaib panhwer, [MIT licence](LICENSE). It uses [FFmpeg](https://ffmpeg.org), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with OpenAI's Whisper models, and [Tesseract](https://github.com/tesseract-ocr/tesseract), which are installed separately under their own licences. The idea of a skill that lets Claude watch videos was explored before by [claude-video](https://github.com/bradautomates/claude-video); no code was copied from it.
